@@ -33,8 +33,8 @@ export const button = (text, onclick, { kind = '', icon: i, ...rest } = {}) =>
   h('button', { type: 'button', class: `btn ${kind}`, onclick, ...rest }, i && icon(i), text && h('span', {}, text));
 export const iconButton = (label, i, onclick, rest = {}) => h('button', { type: 'button', class: 'btn quiet square', 'aria-label': label, title: label, onclick, ...rest }, icon(i));
 
-export function toast(text, ok = true, link) {
-  const el = h('div', { class: `toast ${ok ? '' : 'bad'}` }, icon(ok ? 'check' : 'alert'), h('p', {}, text, link && [' ', h('a', { href: link, target: '_blank', rel: 'noopener' }, 'See details')]),
+export function toast(text, ok = true, link, linkText = 'See details') {
+  const el = h('div', { class: `toast ${ok ? '' : 'bad'}` }, icon(ok ? 'check' : 'alert'), h('p', {}, text, link && [' ', h('a', { href: link, target: '_blank', rel: 'noopener' }, linkText)]),
     iconButton('Close message', 'close', () => el.remove()));
   const box = document.getElementById('toasts');
   box.querySelectorAll('.toast:not(.bad)').forEach(x => x.remove()); // only problems stay until they are read

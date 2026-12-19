@@ -34,11 +34,15 @@ async function query(name, text, variables = {}) {
 }
 
 const BLOB = '... on Blob { text }', REPO_ARGS = `repository(owner: "${OWNER}", name: "${REPO}")`;
+const names2 = tree => (tree?.entries ?? []).map(e => e.name.replace('.json', ''));
+// Changes only when the schedule or the finished jobs change. Both loaders must use this, or the page thinks there is always news.
+const stampOf = r => `${r.schedule?.text ?? ''}|${names2(r.jobs)}`;
 const json = (o, fallback = null) => (o?.text ? JSON.parse(o.text) : fallback);
 const folder = dir => `${dir}: object(expression: "main:${dir}") { ... on Tree { entries { name object { ... on Tree { entries { name object { ${BLOB} } } } } } } }`;
 const posts = tree => (tree?.entries ?? []).flatMap(d => {
   const file = d.object?.entries?.find(f => f.name === 'post.json');
-  return file ? [{ id: d.name, ...json(file.object) }] : [];
+  const entry = json(file?.object);
+  return entry?.post ? [{ id: d.name, ...entry }] : []; // an unfinished folder is ignored
 });
 
 export async function load() {
@@ -48,6 +52,7 @@ export async function load() {
     schedule: object(expression: "main:schedule.json") { ${BLOB} }
     settings: object(expression: "main:settings.json") { ${BLOB} }
     plan: object(expression: "main:topic-plan.json") { ${BLOB} }
+    jobs: object(expression: "main:jobs") { ... on Tree { entries { name } } }
   } }`);
   // Only the newest posted ones are read in full, so this stays quick after years of posts.
   const day = n => n.match(/\d{4}-\d\d-\d\d/)?.[0] ?? '';
@@ -57,12 +62,16 @@ export async function load() {
   return {
     queue: posts(r.queue), skipped: posts(r.skipped), postedCount: names.length,
     posted: recent.map((id, i) => ({ id, ...json(done[`p${i}`], {}) })).filter(p => p.post).sort((a, b) => (b.posted ?? '').localeCompare(a.posted ?? '')),
-    state: { paused: false, seen: 0, days: {}, now: [], pinned: [], orders: [], activity: [], ...json(r.schedule, {}) },
+    stamp: stampOf(r), finished: names2(r.jobs), state: { paused: false, seen: 0, days: {}, now: [], pinned: [], orders: [], activity: [], ...json(r.schedule, {}) },
     settings: json(r.settings), plan: json(r.plan),
   };
 }
 
-export const loadState = async () => json((await query('Tick', `query Tick { ${REPO_ARGS} { schedule: object(expression: "main:schedule.json") { ${BLOB} } } }`)).schedule, {});
+// A quick look: the schedule, and which writing jobs have just finished
+export async function loadState() {
+  const r = await query('Tick', `query Tick { ${REPO_ARGS} { schedule: object(expression: "main:schedule.json") { ${BLOB} } jobs: object(expression: "main:jobs") { ... on Tree { entries { name } } } } }`);
+  return { state: json(r.schedule, {}), stamp: stampOf(r) };
+}
 
 let inbox;
 export async function send(commands) {
@@ -71,16 +80,18 @@ export async function send(commands) {
   return (await call(`${at}/issues/${inbox}/comments`, { method: 'POST', body: { body: `studio\n~~~~json\n${JSON.stringify(commands)}\n~~~~` } })).id;
 }
 
-const STEPS = { draw: 'drawing slides', post: 'posting to Instagram', 'posts you asked': 'writing your posts', 'tomorrow': 'preparing tomorrow\'s posts', 'get ': 'getting ready', check: 'reading your request' };
-const plainStep = s => Object.entries(STEPS).reverse().find(([k]) => s?.toLowerCase().includes(k))?.[1] ?? 'starting up';
+const STEPS = { 'get ': 'getting ready', check: 'reading your request', draw: 'drawing slides', 'to instagram': 'sending it to Instagram', 'write posts': 'writing posts', tomorrow: 'preparing tomorrow\'s posts' };
+const plainStep = s => Object.entries(STEPS).find(([k]) => s?.toLowerCase().includes(k))?.[1] ?? 'starting up';
 
-// What GitHub is doing right now: { busy, step, off, failed, url, since }
+// What GitHub is doing right now: { busy, writing, step, off, failed, url }
 export async function working() {
   const { workflow_runs: runs } = await call(`${at}/actions/workflows/daily.yml/runs?per_page=8`);
-  const live = runs.find(r => r.status === 'in_progress') ?? runs.find(r => r.status !== 'completed');
-  const last = runs.find(r => r.status === 'completed');
-  const base = { off: last?.conclusion === 'skipped', failed: last?.conclusion === 'failure', url: (live ?? last)?.html_url, last: last?.updated_at };
-  if (!live) return { ...base, busy: false };
-  const { jobs } = await call(`${at}/actions/runs/${live.id}/jobs`);
-  return { ...base, busy: true, step: plainStep(jobs[0]?.steps?.find(s => s.status === 'in_progress')?.name), since: live.run_started_at };
+  const live = runs.filter(r => r.status !== 'completed').slice(0, 3), last = runs.find(r => r.status === 'completed' && r.conclusion !== 'cancelled');
+  const base = { off: last?.conclusion === 'skipped', failed: last?.conclusion === 'failure', url: last?.html_url };
+  if (!live.length) return { ...base, busy: false, writing: false };
+  // Clicks and the AI writers run side by side. The status line is about the click, if there is one.
+  const jobs = (await Promise.all(live.map(r => call(`${at}/actions/runs/${r.id}/jobs`)))).flatMap(r => r.jobs).filter(j => j.status !== 'completed');
+  const writing = jobs.some(j => j.name === 'write'), quick = jobs.find(j => j.name !== 'write' && j.status === 'in_progress') ?? jobs.find(j => j.name !== 'write');
+  const now = quick ?? jobs[0];
+  return { ...base, url: live[0].html_url, busy: true, writing, step: plainStep(now?.steps?.find(s => s.status === 'in_progress')?.name) };
 }

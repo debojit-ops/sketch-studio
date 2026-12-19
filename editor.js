@@ -15,7 +15,7 @@ const BLANK = {
 const clone = x => structuredClone(x);
 const pretty = s => s.replace(/_/g, ' ');
 
-export function editor({ entry, lookOf, locked, jobs, onSave, onAsk, onPostNow, onBack }) {
+export function editor({ entry, lookOf, locked, jobs, onSave, onAsk, onPostNow, onBack, link }) {
   const key = `draft-${entry.id}`, original = JSON.stringify(entry.post);
   let saved; try { saved = JSON.parse(localStorage.getItem(key)); } catch { /* no draft */ }
   let post = saved?.from === original ? saved.post : clone(entry.post), at = 0;
@@ -54,18 +54,22 @@ export function editor({ entry, lookOf, locked, jobs, onSave, onAsk, onPostNow, 
   }
 
   function tools(blocked) {
-    bar.replaceChildren(
+    bar.replaceChildren(...[
       iconButton('Undo', 'undo', () => { post = past.pop(); at = Math.min(at, post.slides.length - 1); typing = 0; store(); paint(); fields(); }, { disabled: !past.length }),
       button('Save changes', async e => {
         e.currentTarget.disabled = true;
-        if (await onSave(post)) localStorage.removeItem(key); else paint();
+        const sent = JSON.stringify(post);
+        if (!await onSave(clone(post))) return paint();
+        // Anything typed since then is a newer draft, so it stays.
+        if (JSON.parse(localStorage.getItem(key) ?? 'null')?.from !== sent) localStorage.removeItem(key);
       }, { kind: 'main', disabled: locked || blocked || !changed() }),
-      button('Post now', () => onPostNow(), { icon: 'send', disabled: locked || changed(), title: changed() ? 'Save your changes first' : undefined }),
+      link && h('a', { class: 'btn', href: link, target: '_blank', rel: 'noopener' }, 'See on Instagram'),
+      !link && button('Post now', () => onPostNow(), { icon: 'send', disabled: locked || changed(), title: changed() ? 'Save your changes first' : undefined }),
       menu('More for this post', [
-        ['Check the facts again', () => onAsk({ do: 'recheck', id: entry.id })],
+        !locked && ['Check the facts again', () => onAsk({ do: 'recheck', id: entry.id })],
         changed() && ['Throw away my changes', async () => { if (await confirm('Throw away your changes?', 'The post goes back to how it was last saved.', 'Throw away', 'danger')) { past.push(clone(post)); post = clone(entry.post); at = Math.min(at, post.slides.length - 1); store(); paint(); fields(); } }, 'danger'],
         ['Copy caption', () => navigator.clipboard.writeText(entry.caption)],
-      ]));
+      ])].filter(Boolean));
   }
 
   // ---- text boxes ----
@@ -127,7 +131,7 @@ export function editor({ entry, lookOf, locked, jobs, onSave, onAsk, onPostNow, 
   }
 
   const notes = [
-    locked && 'This post can no longer be changed.',
+    locked && (entry.posted ? 'This post is already on Instagram, so it can no longer be changed here.' : 'This post can\'t be changed right now.'),
     jobs.length && 'The AI is working on this post. Changes you save now may be replaced.',
     entry.unchecked && !locked && 'You changed this post, so its facts have not been checked again.',
     ...(entry.concerns ?? []).map(x => `Fact problem: ${x}`),

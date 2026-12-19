@@ -1,0 +1,32 @@
+// Shows what a command will do straight away, while GitHub carries it out. The real data replaces this as soon as it arrives.
+import { sameDayPlan, seriesFor } from './lib/schedule.js';
+
+export function predict(data, c, today) {
+  const s = data.state, e = data.queue.find(p => p.id === c.id);
+  const release = () => {
+    for (const d of Object.values(s.days)) d.posts = d.posts.filter(p => p.id !== c.id || p.state !== 'waiting');
+    s.pinned = s.pinned.filter(p => p.id !== c.id); s.now = s.now.filter(x => x !== c.id);
+  };
+  const move = (from, to) => { const p = data[from].find(x => x.id === c.id); if (p) { data[from] = data[from].filter(x => x !== p); data[to] = [...data[to], p]; } };
+  switch (c.do) {
+    case 'pause': s.paused = true; break;
+    case 'resume': s.paused = false; break;
+    case 'approve': for (const p of s.days[c.day]?.posts ?? []) if (p.state === 'waiting' && (!c.ids || c.ids.includes(p.id))) p.ok = true; break;
+    case 'now': if (e) { release(); s.now.push(c.id); } break;
+    case 'unplan': release(); break;
+    case 'skip': release(); move('queue', 'skipped'); break;
+    case 'restore': move('skipped', 'queue'); break;
+    case 'schedule':
+      if (!e) break;
+      release();
+      if (s.days[c.day] || c.day === today) sameDayPlan(s.days[c.day] ??= { needsOk: false, posts: [] }).posts.push({ time: c.time, id: c.id, topic: e.topic, state: 'waiting', ok: true });
+      else s.pinned.push({ id: c.id, day: c.day, time: c.time });
+      break;
+    case 'save': if (e) Object.assign(e, { post: c.post, unchecked: true, concerns: undefined, images: undefined }); break;
+    case 'write': s.orders.push(...c.topics.map(t => ({ kind: 'write', title: t.title, series: t.series || seriesFor(t.title), tries: 0 }))); break;
+    case 'revise': case 'recheck': if (e) s.orders.push({ kind: c.do, id: c.id, slide: c.slide, title: e.topic, tries: 0 }); break;
+    case 'settings':
+      Object.assign(data.settings.schedule, { times: c.times, first_times: c.times, days_off: c.days_off, approval: c.approval });
+      for (const x of data.settings.series) x.off = c.series_off.includes(x.id);
+  }
+}
