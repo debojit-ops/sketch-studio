@@ -1,0 +1,12 @@
+/* The drawn slide, the same as in src/render.mjs */
+@font-face { font-family: Kalam; font-weight: 400; src: url(fonts/kalam-400.woff2) }
+@font-face { font-family: Kalam; font-weight: 700; src: url(fonts/kalam-700.woff2) }
+@font-face { font-family: Code; font-weight: 500; src: url(fonts/code-500.woff2) }
+.slide, .slide * { margin: 0; box-sizing: border-box }
+.slide { position: relative; width: 1080px; height: 1350px; overflow: hidden; background-color: #fdfaf1; background-image: radial-gradient(#d8d1bd 2.2px, transparent 2.6px); background-size: 45px 45px }
+.slide svg { position: absolute; inset: 0 }
+.slide .t { position: absolute; transform-origin: center }
+.slide .kalam { font-family: Kalam }
+.slide .code { font-family: Code; font-weight: 500 !important; font-variant-ligatures: none; color: #23283a; white-space: pre }
+.slide .w { display: inline-block }
+.slide mark { color: inherit; background: none center/100% 70% no-repeat; padding: 0 8px; margin: 0 -4px; -webkit-box-decoration-break: clone; box-decoration-break: clone }
