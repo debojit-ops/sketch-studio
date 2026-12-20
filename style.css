@@ -199,3 +199,4 @@ dialog::backdrop { background: rgb(25 30 48 / .55) }
   #toasts { bottom: calc(76px + env(safe-area-inset-bottom)) } .ideas li { grid-template-columns: 2rem minmax(0, 1fr) auto }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important } }
+.steps { list-style: decimal; display: grid; gap: .6rem; padding-left: 1.5rem; margin: .8rem 0 }

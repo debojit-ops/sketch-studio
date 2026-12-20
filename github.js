@@ -1,5 +1,5 @@
-// Reads the private repo and sends messages to the scheduler. The key only needs: Contents read, Issues write, Actions read.
-export const OWNER = 'debojit-ops', REPO = 'cs-sketch-notes';
+// Reads the private repo and sends messages to the scheduler. The key only needs: Contents read, Issues write, Actions write (to start the website).
+export const OWNER = 'debojit-ops', REPO = 'cs-sketch-notes', SITE_REPO = 'techinsketches';
 const API = location.hostname === 'localhost' ? '/fake' : 'https://api.github.com';
 const KEY = 'studio-key', TITLE = 'Sketch Studio';
 const at = `/repos/${OWNER}/${REPO}`;
@@ -9,7 +9,7 @@ export const setKey = k => (k ? localStorage.setItem(KEY, k) : localStorage.remo
 
 // Opens GitHub's form with everything filled in except the repo choice.
 export const keyLink = `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({
-  name: 'Sketch Studio', description: `Website for ${REPO}`, target_name: OWNER, expires_in: '365', contents: 'read', issues: 'write', actions: 'read',
+  name: 'Sketch Studio', description: `Website for ${REPO}`, target_name: OWNER, expires_in: '365', contents: 'read', issues: 'write', actions: 'write',
 })}`;
 
 export class KeyError extends Error {}
@@ -23,7 +23,7 @@ async function call(path, { method = 'GET', body } = {}) {
   if (res.status === 401) throw new KeyError('GitHub did not accept this key. It may have expired. Make a new one.');
   if (res.status === 403 || res.status === 404) throw new KeyError(`This key can't do that. Make a new one and choose only the ${REPO} repository.`);
   if (!res.ok) throw new Error(`GitHub had a problem (${res.status}). Try again in a minute.`);
-  return res.json();
+  return res.status === 204 ? null : res.json();
 }
 
 async function query(name, text, variables = {}) {
@@ -82,6 +82,11 @@ export async function send(commands) {
 
 const STEPS = { 'get ': 'getting ready', check: 'reading your request', draw: 'drawing slides', 'to instagram': 'sending it to Instagram', 'write posts': 'writing posts', tomorrow: 'preparing tomorrow\'s posts' };
 const plainStep = s => Object.entries(STEPS).find(([k]) => s?.toLowerCase().includes(k))?.[1] ?? 'starting up';
+
+// The website is its own project. This starts the same job its timer starts.
+const siteJob = `/repos/${OWNER}/${SITE_REPO}/actions/workflows/update.yml`;
+export const startWebsite = () => call(`${siteJob}/dispatches`, { method: 'POST', body: { ref: 'main' } });
+export const websiteRun = async since => (await call(`${siteJob}/runs?event=workflow_dispatch&per_page=5`)).workflow_runs.find(r => Date.parse(r.created_at) >= since);
 
 // What GitHub is doing right now: { busy, writing, step, off, failed, url }
 export async function working() {

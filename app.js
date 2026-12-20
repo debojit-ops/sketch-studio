@@ -1,4 +1,4 @@
-import { OWNER, REPO, KeyError, getKey, keyLink, load, loadState, send, setKey, working } from './github.js';
+import { OWNER, REPO, KeyError, getKey, keyLink, load, loadState, send, setKey, startWebsite, websiteRun, working, SITE_REPO } from './github.js';
 import { h, button, iconButton, icon, menu, dialog, confirm, toast, slide } from './ui.js';
 import { editor } from './editor.js';
 import { addDays, clock, seriesFor, timesFor, needsOk, weekday } from './lib/schedule.js';
@@ -14,7 +14,7 @@ let data, run = { busy: false }, sending = [], raw = '', timer, week = 0, shelf 
 const conf = () => data.settings.schedule, now = () => clock(new Date(), conf().timezone);
 const series = id => data.settings.series.find(s => s.id === id) ?? { name: id, theme: 'blue' };
 const post = id => data.queue.find(p => p.id === id) ?? data.posted.find(p => p.id === id) ?? data.skipped.find(p => p.id === id);
-const lookOf = (e, p = e.post) => ({ ...p, id: e.topic, series: series(e.series).name, theme: series(e.series).theme, handle: data.settings.instagram.username });
+const lookOf = (e, p = e.post) => ({ ...p, id: e.topic, series: series(e.series).name, theme: series(e.series).theme, handle: data.settings.instagram.username, website: data.settings.instagram.website });
 const hour = t => { const n = parseInt(t); return `${n % 12 || 12} ${n < 12 ? 'am' : 'pm'}`; };
 const dayName = d => (d === now().day ? 'Today' : d === addDays(now().day, 1) ? 'Tomorrow' : new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' }));
 const ago = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
@@ -150,11 +150,50 @@ const moreFor = p => {
     [slot ? 'Move to another time' : 'Schedule', () => chooseTime(p.id)],
     later && ['Swap for another post', () => swap(slot)],
     slot && ['Take off the calendar', () => ask({ do: 'unplan', id: p.id })],
-    p.images && ['Open slide pictures', () => pictures(p)],
+    p.images && ['Download pictures and caption', () => pictures(p)],
     ['Skip this post', () => skip(p.id), 'danger'],
   ]);
 };
-const pictures = p => dialog('Slide pictures', () => h('div', {}, h('p', {}, 'Press and hold, or right-click, to save one. Good for WhatsApp or LinkedIn.'), h('div', { class: 'reel', tabindex: 0 }, p.images.map((u, i) => h('img', { src: u, alt: `Slide ${i + 1}`, loading: 'lazy' })))), { wide: true });
+// For posting by hand when Instagram's connection is down. The files are fetched first, because a phone only opens its share sheet straight after a tap.
+const pictures = p => dialog('Download this post', () => {
+  let files;
+  const save = button('Getting the pictures', async () => {
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files })) return navigator.share({ files }).catch(() => {});
+    for (const f of files) { const a = h('a', { href: URL.createObjectURL(f), download: f.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000); await new Promise(r => setTimeout(r, 250)); }
+  }, { kind: 'main', icon: 'down', disabled: true });
+  const say = t => { save.querySelector('span').textContent = t; };
+  Promise.all(p.images.map(async (u, i) => { const r = await fetch(u); if (!r.ok) throw new Error(); return new File([await r.blob()], `${p.id}-${i + 1}.jpg`, { type: 'image/jpeg' }); }))
+    .then(f => { files = f; save.disabled = false; say(`Save ${many(f.length, 'picture')}`); }, () => say('The pictures could not be loaded'));
+  return h('div', {}, h('p', {}, 'To post by hand: save the pictures, copy the caption, then make a new post in the Instagram app and add the pictures in order.'),
+    h('div', { class: 'reel', tabindex: 0, 'aria-label': 'All slides' }, p.images.map((u, i) => h('img', { src: u, alt: `Slide ${i + 1}`, loading: 'lazy' }))), h('p', { class: 'caption-text' }, p.caption),
+    h('footer', {}, button('Copy caption', () => navigator.clipboard.writeText(p.caption).then(() => toast('Caption copied.'), () => toast('Select the caption and copy it.', false))), save));
+}, { wide: true });
+
+// ---- the fallback button ----
+const late = () => planned(now().day).filter(p => p.state === 'waiting' && !p.needsOk && p.time <= now().time && !data.state.now.includes(p.id));
+async function catchUp() {
+  const list = late();
+  const yes = await dialog('Catch up now?', close => h('div', {},
+    h('p', {}, h('strong', {}, 'Instagram: '), list.length ? `${many(list.length, 'late post')} will go out now${list.length > 1 ? ', about 2 minutes apart so it does not look like spam' : ''}.` : 'nothing is late.'),
+    list.length > 0 && h('ul', { class: 'jobs' }, list.map(p => h('li', {}, h('p', {}, p.topic), h('span', { class: 'state' }, hour(p.time))))),
+    h('p', {}, h('strong', {}, 'Website: '), 'finished lessons that are not live yet get published, and a new one is written if it is due.'),
+    h('p', { class: 'hint' }, 'Posts planned for later keep their time.'),
+    h('footer', {}, button('Cancel', () => close()), button('Catch up now', () => close(true), { kind: 'main', icon: 'send' }))));
+  if (!yes) return;
+  if (list.length) ask({ do: 'catchup', ids: list.map(p => p.id) });
+  try { await startWebsite(); } catch (e) { return e instanceof KeyError ? siteKeyHelp() : toast(e.message, false); }
+  toast('The website is updating. This takes about 2 minutes.');
+  const from = Date.now() - 60_000;
+  for (const until = Date.now() + 15 * 60_000; Date.now() < until;) {
+    await new Promise(r => setTimeout(r, LOCAL ? 500 : 10_000));
+    const r = await websiteRun(from).catch(() => null);
+    if (r?.status === 'completed') return r.conclusion === 'success' ? toast('The website is up to date.', true, `https://${data.settings.instagram.website}`, 'Open it') : toast('The website could not be updated.', false, r.html_url);
+  }
+}
+const siteKeyHelp = () => dialog('One more permission', close => h('div', {}, h('p', {}, 'Your key can\'t start the website yet. You only do this once:'),
+  h('ol', { class: 'steps' }, h('li', {}, 'Open ', h('a', { href: 'https://github.com/settings/personal-access-tokens', target: '_blank', rel: 'noopener' }, 'your keys on GitHub'), ', choose ', h('strong', {}, 'Sketch Studio'), ' and then ', h('strong', {}, 'Edit'), '.'),
+    h('li', {}, 'Under ', h('strong', {}, 'Repository access'), ', also pick ', h('strong', {}, SITE_REPO), '.'), h('li', {}, 'Under ', h('strong', {}, 'Permissions'), ', set ', h('strong', {}, 'Actions'), ' to ', h('strong', {}, 'Read and write'), '.'), h('li', {}, 'Choose ', h('strong', {}, 'Update'), ', then come back and try again. The key itself stays the same.')),
+  h('p', { class: 'hint' }, 'In a hurry? ', h('a', { href: `https://github.com/${OWNER}/${SITE_REPO}/actions/workflows/update.yml`, target: '_blank', rel: 'noopener' }, 'Open the website\'s page on GitHub'), ' and choose Run workflow.'), h('footer', {}, button('Got it', () => close(), { kind: 'main' }))));
 
 // ---- pieces ----
 const tag = p => h('span', { class: `tag ${series(p.series).theme}` }, series(p.series).name);
@@ -193,7 +232,8 @@ const screens = {
     const title = data.state.paused ? 'Posting is paused' : next ? `Next post ${next.day === t.day ? 'today' : 'tomorrow'} at ${hour(next.time)}` : waiting.length ? `${many(waiting.length, 'post')} waiting for your ok` : 'Nothing is lined up yet';
     return [
       h('header', { class: 'head' }, h('div', {}, h('h1', {}, title), h('p', {}, `${many(ready, 'more post')} ready to use. ${many(data.postedCount, 'post')} published so far.`)),
-        waiting.length > 0 && button(waiting.length === 1 ? 'Approve it' : `Approve all ${waiting.length}`, () => ask(days.filter(d => waiting.some(w => w.day === d)).map(day => ({ do: 'approve', day }))), { kind: 'main', icon: 'check' })),
+        waiting.length > 0 && button(waiting.length === 1 ? 'Approve it' : `Approve all ${waiting.length}`, () => ask(days.filter(d => waiting.some(w => w.day === d)).map(day => ({ do: 'approve', day }))), { kind: 'main', icon: 'check' }),
+        button(late().length ? `Catch up now (${late().length} late)` : 'Catch up now', catchUp, { icon: 'send', kind: late().length ? 'main' : '' })),
       data.state.now.length > 0 && h('div', { class: 'banner' }, icon('send'), h('div', {}, h('p', {}, h('strong', {}, `Going out now: ${data.state.now.map(id => post(id)?.topic).filter(Boolean).join(', ')}`)), h('p', { class: 'progress' }, progress()))),
       days.map(day => {
         const list = planned(day), off = !timesFor(data.state, day, conf()).length;
@@ -324,13 +364,13 @@ function render() {
 function login(problem) {
   const box = h('input', { id: 'key', type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: 'github_pat_…' }), error = h('p', { class: 'error', role: 'alert' }, problem ?? '');
   app.replaceChildren(h('main', { class: 'login' }, h('img', { src: 'icon.png', alt: '', width: 72, height: 72 }), h('h1', {}, 'Sketch Studio'), h('p', {}, 'Connect this browser to your posts. You do this once on each device.'),
-    h('ol', {}, h('li', {}, h('a', { class: 'btn main', href: keyLink, target: '_blank', rel: 'noopener' }, 'Make a key on GitHub', icon('out'))), h('li', {}, 'Under ', h('strong', {}, 'Repository access'), ', choose ', h('strong', {}, 'Only select repositories'), ' and pick ', h('strong', {}, REPO), '.'), h('li', {}, 'Choose ', h('strong', {}, 'Generate token'), ', copy it and paste it here.')),
+    h('ol', {}, h('li', {}, h('a', { class: 'btn main', href: keyLink, target: '_blank', rel: 'noopener' }, 'Make a key on GitHub', icon('out'))), h('li', {}, 'Under ', h('strong', {}, 'Repository access'), ', choose ', h('strong', {}, 'Only select repositories'), ' and pick ', h('strong', {}, REPO), ' and ', h('strong', {}, SITE_REPO), '.'), h('li', {}, 'Choose ', h('strong', {}, 'Generate token'), ', copy it and paste it here.')),
     h('form', { onsubmit: async e => {
       e.preventDefault(); const b = e.target.querySelector('button'); if (!box.value.trim()) return box.focus();
       b.disabled = true; error.textContent = ''; setKey(box.value.trim());
       try { await refresh(); render(); } catch (x) { setKey(null); error.textContent = x.message; b.disabled = false; }
     } }, h('label', { for: 'key' }, 'Your key'), box, error, h('button', { type: 'submit', class: 'btn main' }, 'Connect')),
-    h('p', { class: 'hint' }, `The key can read ${REPO} and send requests to it. It can't change your code or see your Instagram login. It stays in this browser.`)));
+    h('p', { class: 'hint' }, `The key can read ${REPO} and ${SITE_REPO}, and start their automatic jobs. It can't change your code or see your Instagram login. It stays in this browser.`)));
 }
 
 addEventListener('hashchange', () => { if (data && getKey()) { form = null; render(); scrollTo(0, 0); } });

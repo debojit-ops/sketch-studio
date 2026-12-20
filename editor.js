@@ -114,7 +114,7 @@ export function editor({ entry, lookOf, locked, jobs, onSave, onAsk, onPostNow, 
     const ask = h('textarea', { id: 'ask', rows: 2, maxlength: 400, placeholder: 'For example: use a train ticket as the comparison' });
     const add = h('select', { id: 'add', 'aria-label': 'Kind of slide to add' }, Object.keys(BLANK).map(k => h('option', { value: k }, NAMES[k])));
     const tabs = h('details', { class: 'caption' }, h('summary', {}, 'Caption, hashtags and description'),
-      text('Caption', post.caption, v => { post.caption = v; }, { max: 900, long: true }),
+      text('Caption', post.caption, v => { post.caption = v; }, { max: 300, long: true }),
       text('Hashtags', post.hashtags.join(' '), v => { post.hashtags = v.split(/[\s,#]+/).filter(Boolean); }),
       text('Description for blind readers', post.alt_text, v => { post.alt_text = v; }, { long: true }));
     if (form.querySelector('.caption')?.open) tabs.open = true;
