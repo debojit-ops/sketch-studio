@@ -189,7 +189,7 @@ dialog::backdrop { background: rgb(25 30 48 / .55) }
   nav { position: static; height: auto; flex-direction: row; align-items: center; justify-content: space-between; padding: .6rem 1rem }
   .switch { margin: 0; display: flex; align-items: center; padding: 0 } .switch p { font-size: .8rem; text-align: right }
   .brand { white-space: nowrap } .switch:not(.stopped) p { display: none }
-  nav ul { position: fixed; z-index: 10; inset: auto 0 0; grid-template-columns: repeat(5, 1fr); gap: 0; padding: .3rem .3rem calc(.3rem + env(safe-area-inset-bottom)); background: var(--rail) }
+  nav ul { position: fixed; z-index: 10; inset: auto 0 0; grid-template-columns: repeat(6, 1fr); gap: 0; padding: .3rem .3rem calc(.3rem + env(safe-area-inset-bottom)); background: var(--rail) }
   nav li a { flex-direction: column; justify-content: center; gap: .1rem; min-height: 54px; padding: 0; font-size: .75rem }
   main { padding-top: 1.2rem; padding-bottom: 2rem }
   .slot { grid-template-columns: 76px minmax(0, 1fr); gap: .3rem 1rem; align-items: start } .slot > time { grid-column: 1/-1; text-align: left } .slot .acts { grid-column: 1/-1; margin-top: .5rem }
@@ -200,3 +200,14 @@ dialog::backdrop { background: rgb(25 30 48 / .55) }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important } }
 .steps { list-style: decimal; display: grid; gap: .6rem; padding-left: 1.5rem; margin: .8rem 0 }
+
+/* reels */
+.reel-list { display: grid; gap: 1rem; margin-top: .8rem }
+.reel-card { display: grid; gap: .7rem; padding: 1.1rem; border: 1px solid var(--rule); border-radius: var(--r); background: var(--panel) }
+.reel-card .acts { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-start }
+.reel-card summary { cursor: pointer; padding: .55rem 0; font-weight: 650 }
+.script { display: grid; gap: .55rem; max-width: 70ch; padding: .9rem; border-radius: var(--r); background: var(--sunk) }
+.claims { display: grid; gap: .9rem; max-width: 76ch } .claims a { overflow-wrap: anywhere }
+.film { grid-template-columns: 96px 1fr; align-items: start } .film > div { display: grid; gap: .5rem }
+.reel-cover { width: 96px; aspect-ratio: 9/16; object-fit: cover; border-radius: 8px; background: var(--sunk) } .reel-cover.none { visibility: hidden }
+.reel-video { display: block; width: min(320px, 100%); aspect-ratio: 9/16; margin: 0 auto 1rem; border-radius: var(--r); background: #000 }

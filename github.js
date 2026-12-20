@@ -45,9 +45,30 @@ const posts = tree => (tree?.entries ?? []).flatMap(d => {
   return entry?.post ? [{ id: d.name, ...entry }] : []; // an unfinished folder is ignored
 });
 
+// One entry per Reel script, with its fact check and, later, its video
+function reelsOf(r) {
+  const files = t => Object.fromEntries((t?.entries ?? []).filter(e => e.name.endsWith('.json')).map(e => [e.name.slice(0, -5), json(e.object)]));
+  const made = t => Object.fromEntries((t?.entries ?? []).map(d => [d.name, json(d.object?.entries?.find(f => f.name === 'post.json')?.object)]).filter(([, p]) => p));
+  const checks = files(r.checks), ready = made(r.reel_queue), posted = made(r.reel_posted);
+  return Object.entries(files(r.stories)).map(([name, story]) => ({ name, story, check: checks[name], video: ready[name], posted: posted[name] }));
+}
+
+// A private file, such as a Reel's video, as an address this page can show
+const opened = new Map();
+export async function openFile(path, type) {
+  if (!opened.has(path)) {
+    const res = await fetch(`${API}${at}/contents/${path}`, { cache: 'no-store', headers: { Authorization: `Bearer ${getKey()}`, Accept: 'application/vnd.github.raw+json' } });
+    if (!res.ok) throw new Error('This file could not be opened. Try again in a minute.');
+    opened.set(path, URL.createObjectURL(new Blob([await res.arrayBuffer()], { type })));
+  }
+  return opened.get(path);
+}
+
 export async function load() {
   const r = await query('Load', `query Load { ${REPO_ARGS} {
     ${folder('queue')} ${folder('skipped')}
+    ${['stories', 'checks'].map(d => `${d}: object(expression: "main:reels/${d}") { ... on Tree { entries { name object { ${BLOB} } } } }`).join(' ')}
+    ${['queue', 'posted'].map(d => folder(`reels/${d}`).replace(`reels/${d}:`, `reel_${d}:`)).join(' ')}
     posted: object(expression: "main:posted") { ... on Tree { entries { name } } }
     schedule: object(expression: "main:schedule.json") { ${BLOB} }
     settings: object(expression: "main:settings.json") { ${BLOB} }
@@ -62,7 +83,7 @@ export async function load() {
   return {
     queue: posts(r.queue), skipped: posts(r.skipped), postedCount: names.length,
     posted: recent.map((id, i) => ({ id, ...json(done[`p${i}`], {}) })).filter(p => p.post).sort((a, b) => (b.posted ?? '').localeCompare(a.posted ?? '')),
-    stamp: stampOf(r), finished: names2(r.jobs), state: { paused: false, seen: 0, days: {}, now: [], pinned: [], orders: [], activity: [], ...json(r.schedule, {}) },
+    stamp: stampOf(r), finished: names2(r.jobs), state: { paused: false, seen: 0, days: {}, now: [], pinned: [], orders: [], reels: [], activity: [], ...json(r.schedule, {}) }, reels: reelsOf(r),
     settings: json(r.settings), plan: json(r.plan),
   };
 }

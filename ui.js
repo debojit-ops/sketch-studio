@@ -17,7 +17,7 @@ export function h(tag, props = {}, ...kids) {
 const ICONS = {
   today: 'M4 12h16M4 6h16M4 18h10', create: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3', calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   library: 'M4 5h7v6H4zM13 5h7v6h-7zM4 13h7v6H4zM13 13h7v6h-7z', settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
-  send: 'M4 12l16-8-6 16-3-7zM11 13l9-9', pause: 'M8 5v14M16 5v14', play: 'M7 5l12 7-12 7z', more: 'M5 11.2v1.6M12 11.2v1.6M19 11.2v1.6M4.2 12h1.6M11.2 12h1.6M18.2 12h1.6',
+  reels: 'M5 4h14v16H5zM10 9l5 3-5 3z', send: 'M4 12l16-8-6 16-3-7zM11 13l9-9', pause: 'M8 5v14M16 5v14', play: 'M7 5l12 7-12 7z', more: 'M5 11.2v1.6M12 11.2v1.6M19 11.2v1.6M4.2 12h1.6M11.2 12h1.6M18.2 12h1.6',
   left: 'M14 6l-6 6 6 6', right: 'M10 6l6 6-6 6', up: 'M6 14l6-6 6 6', down: 'M6 10l6 6 6-6', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18',
   check: 'M5 13l4 4L19 7', alert: 'M12 4l9 16H3zM12 10v4M12 17h.01', undo: 'M9 7L4 12l5 5M4 12h10a5 5 0 010 10h-2', bin: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13', out: 'M14 5h5v5M19 5l-9 9M17 14v5H5V7h5',
 };

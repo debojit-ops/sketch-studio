@@ -14,6 +14,13 @@ export function predict(data, c, today) {
     case 'approve': for (const p of s.days[c.day]?.posts ?? []) if (p.state === 'waiting' && (!c.ids || c.ids.includes(p.id))) p.ok = true; break;
     case 'now': if (e) { release(); s.now.push(c.id); } break;
     case 'catchup': s.now.push(...(s.days[today]?.posts ?? []).filter(p => p.state === 'waiting' && c.ids?.includes(p.id)).map(p => p.id)); break;
+    case 'reel-post': case 'reel-schedule': s.reels = [...(s.reels ?? []).filter(r => r.name !== c.name), c.do === 'reel-post' ? { name: c.name, now: true } : { name: c.name, day: c.day, time: c.time }]; break;
+    case 'reel-unplan': s.reels = (s.reels ?? []).filter(r => r.name !== c.name); break;
+    case 'reel-approve': case 'reel-change': {
+      const r = data.reels?.find(x => x.name === c.name);
+      if (r?.check) Object.assign(r.check, c.do === 'reel-approve' ? { approved: new Date().toISOString() } : { approved: null, change: c.say });
+      break;
+    }
     case 'unplan': release(); break;
     case 'skip': release(); move('queue', 'skipped'); break;
     case 'restore': move('skipped', 'queue'); break;

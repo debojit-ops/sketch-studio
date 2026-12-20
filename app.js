@@ -1,4 +1,4 @@
-import { OWNER, REPO, KeyError, getKey, keyLink, load, loadState, send, setKey, startWebsite, websiteRun, working, SITE_REPO } from './github.js';
+import { OWNER, REPO, KeyError, openFile, getKey, keyLink, load, loadState, send, setKey, startWebsite, websiteRun, working, SITE_REPO } from './github.js';
 import { h, button, iconButton, icon, menu, dialog, confirm, toast, slide } from './ui.js';
 import { editor } from './editor.js';
 import { addDays, clock, seriesFor, timesFor, needsOk, weekday } from './lib/schedule.js';
@@ -6,7 +6,7 @@ import { isRepeat } from './lib/topics.js';
 import { predict } from './predict.js';
 
 const app = document.getElementById('app');
-const VIEWS = { today: 'Today', create: 'Create', calendar: 'Calendar', library: 'Library', settings: 'Settings' };
+const VIEWS = { today: 'Today', create: 'Create', reels: 'Reels', calendar: 'Calendar', library: 'Library', settings: 'Settings' };
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], LEVELS = { easy: 'Easy', medium: 'Medium', deep: 'Deep' };
 const HOURS = Array.from({ length: 18 }, (_, i) => `${String(i + 6).padStart(2, '0')}:00`);
 let data, run = { busy: false }, sending = [], raw = '', timer, week = 0, shelf = 'queue', search = '', draftTopics = '', form = null;
@@ -225,6 +225,49 @@ function progress() {
 }
 
 // ---- screens ----
+const STAGES = { unchecked: ['', 'Facts not checked yet'], change: ['', 'Change asked for'], problems: ['bad', 'Has fact problems'], approve: ['go', 'Checked. Waiting for your yes'], making: ['go', 'Approved. The video comes next'] };
+const VERDICTS = { confirmed: ['go', 'Confirmed'], advice: ['', 'Advice'], partly: ['bad', 'Partly true'], unconfirmed: ['bad', 'Not confirmed'], wrong: ['bad', 'Wrong'] };
+const clean = s => String(s ?? '').replace(/==/g, '');
+const stageOf = r => (r.posted ? 'posted' : r.video ? 'ready' : !r.check ? 'unchecked' : r.check.change ? 'change' : r.check.open.length ? 'problems' : r.check.approved ? 'making' : 'approve');
+const reelPlan = name => (data.state.reels ?? []).find(r => r.name === name), reelFile = (r, f) => `reels/${r.posted ? 'posted' : 'queue'}/${r.name}/${f}`;
+
+// A script with everything needed to judge it: the words, what is wrong, and where each claim comes from
+function scriptCard(r) {
+  const stage = stageOf(r), c = r.check;
+  const change = async () => {
+    const box = h('textarea', { rows: 4, id: 'reel-say', maxlength: 1000 });
+    const say = await dialog('What should change?', close => h('div', { class: 'field' }, h('label', { for: 'reel-say' }, 'Say it in your own words'), box, h('footer', {}, button('Cancel', () => close()), button('Send', () => close(box.value.trim()), { kind: 'main' }))));
+    if (say) ask({ do: 'reel-change', name: r.name, say });
+  };
+  const source = k => k.url && /^https:/.test(k.url) && h('p', { class: 'hint' }, k.quote && `“${k.quote}” `, h('a', { href: k.url, target: '_blank', rel: 'noopener' }, new URL(k.url).hostname.replace('www.', '')));
+  return h('article', { class: 'reel-card' }, h('h3', {}, clean(r.story.title)), h('p', {}, h('span', { class: `flag ${STAGES[stage][0]}` }, STAGES[stage][1])), c?.change && h('p', { class: 'hint' }, `You asked: ${c.change}`),
+    h('div', { class: 'script' }, r.story.scenes.map(s => h('p', {}, s.say))),
+    c?.open.length > 0 && h('div', { class: 'banner warn' }, icon('alert'), h('div', {}, h('p', {}, h('strong', {}, 'To fix before it can be used')), h('ul', { class: 'steps' }, c.open.map(o => h('li', {}, o.problem))))),
+    c && h('details', {}, h('summary', {}, `Sources for ${many(c.claims.length, 'claim')}`), h('ul', { class: 'claims' }, c.claims.map(k => h('li', {}, h('p', {}, h('span', { class: `flag ${VERDICTS[k.verdict]?.[0] ?? ''}` }, VERDICTS[k.verdict]?.[1] ?? k.verdict), ' ', k.claim), source(k))))),
+    r.story.caption && h('details', {}, h('summary', {}, 'Caption'), h('p', { class: 'caption-text' }, r.story.caption)),
+    h('div', { class: 'acts' }, stage === 'approve' && button('Approve script', () => ask({ do: 'reel-approve', name: r.name }), { kind: 'main', icon: 'check' }), ['approve', 'problems', 'making'].includes(stage) && button('Ask for a change', change)));
+}
+
+function filmCard(r) {
+  const p = reelPlan(r.name), info = r.posted ?? r.video, cover = h('img', { alt: '', class: 'reel-cover' });
+  openFile(reelFile(r, 'cover.jpg'), 'image/jpeg').then(u => { cover.src = u; }, () => { cover.classList.add('none'); });
+  const watch = () => dialog(info.topic, () => {
+    const v = h('video', { controls: true, playsinline: true, class: 'reel-video' }), wait = h('p', { class: 'hint', role: 'status' }, 'Getting the video');
+    openFile(reelFile(r, 'reel.mp4'), 'video/mp4').then(u => { v.src = u; wait.remove(); }, e => { wait.textContent = e.message; v.remove(); });
+    return h('div', {}, wait, v, h('p', { class: 'caption-text' }, info.caption));
+  });
+  const time = async () => {
+    const day = h('input', { type: 'date', id: 'reel-day', value: now().day, min: now().day, max: addDays(now().day, 60) }), at = h('select', { id: 'reel-time' }, HOURS.map(t => h('option', { value: t, selected: t === '19:00' }, hour(t))));
+    const got = await dialog('When should it go out?', close => h('div', {}, h('div', { class: 'pair' }, h('div', { class: 'field' }, h('label', { for: 'reel-day' }, 'Day'), day), h('div', { class: 'field' }, h('label', { for: 'reel-time' }, 'Time'), at)),
+      h('p', { class: 'hint' }, 'India time, a few minutes past the hour.'), h('footer', {}, button('Cancel', () => close()), button('Schedule', () => close({ day: day.value, time: at.value }), { kind: 'main' }))));
+    if (got) ask({ do: 'reel-schedule', name: r.name, ...got });
+  };
+  const send = async () => { if (await confirm('Post this Reel now?', `It goes live on @${data.settings.instagram.username} in a few minutes.`, 'Post now')) ask({ do: 'reel-post', name: r.name }); };
+  return h('article', { class: 'reel-card film' }, cover, h('div', {}, h('h3', {}, info.topic), h('p', { class: 'state' }, r.posted ? `Posted ${ago(r.posted.posted)}` : p?.now ? 'Going out now' : p ? `${dayName(p.day)}, ${hour(p.time)}` : 'No time set'),
+    h('div', { class: 'acts' }, button('Watch', watch, { icon: 'play' }), !r.posted && !p?.now && [button('Post now', send, { kind: 'main', icon: 'send' }), button(p ? 'Move' : 'Schedule', time, { icon: 'calendar' }), p && button('Take off', () => ask({ do: 'reel-unplan', name: r.name }))],
+      r.posted?.link && h('a', { class: 'btn', href: r.posted.link, target: '_blank', rel: 'noopener' }, 'See on Instagram'))));
+}
+
 const screens = {
   today() {
     const t = now(), days = [t.day, addDays(t.day, 1)], next = days.flatMap(d => planned(d).map(p => ({ ...p, day: d }))).find(p => p.state === 'waiting' && !p.needsOk && (p.day > t.day || p.time >= t.time));
@@ -274,6 +317,15 @@ const screens = {
           button('Use', e => { draftTopics = [...lines(), i.title].join('\n'); box.value = draftTopics; update(); e.currentTarget.disabled = true; toast('Added to your topics'); }, { icon: 'plus', disabled: lines().includes(i.title), 'aria-label': `Use ${i.title}` }))))]
         : h('div', { class: 'empty' }, h('p', {}, 'No fresh ideas right now. New ones are found each evening.'))),
     ];
+  },
+
+  reels() {
+    const on = (...stages) => (data.reels ?? []).filter(r => stages.includes(stageOf(r)));
+    const part = (title, hint, list, card, empty) => h('section', {}, h('h2', {}, title), h('p', { class: 'hint' }, hint), list.length ? h('div', { class: 'reel-list' }, list.map(card)) : h('div', { class: 'empty' }, h('p', {}, empty)));
+    return [h('header', { class: 'head' }, h('div', {}, h('h1', {}, 'Reels'), h('p', {}, 'Every script is fact-checked and needs your yes before its video is made.'))),
+      part('Scripts', 'Read it, look at the sources, then approve it or ask for a change.', on('approve', 'problems', 'change', 'unchecked', 'making'), scriptCard, 'No scripts are waiting.'),
+      part('Videos ready', 'Watch it once with the sound on before it goes out.', on('ready'), filmCard, 'Finished videos appear here.'),
+      on('posted').length > 0 && part('Posted', 'These are on Instagram, unless you deleted them there.', on('posted'), filmCard, '')];
   },
 
   calendar() {
