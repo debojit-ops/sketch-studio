@@ -73,6 +73,7 @@ export async function load() {
     schedule: object(expression: "main:schedule.json") { ${BLOB} }
     settings: object(expression: "main:settings.json") { ${BLOB} }
     plan: object(expression: "main:topic-plan.json") { ${BLOB} }
+    stats: object(expression: "main:stats.json") { ${BLOB} }
     jobs: object(expression: "main:jobs") { ... on Tree { entries { name } } }
   } }`);
   // Only the newest posted ones are read in full, so this stays quick after years of posts.
@@ -84,7 +85,7 @@ export async function load() {
     queue: posts(r.queue), skipped: posts(r.skipped), postedCount: names.length,
     posted: recent.map((id, i) => ({ id, ...json(done[`p${i}`], {}) })).filter(p => p.post).sort((a, b) => (b.posted ?? '').localeCompare(a.posted ?? '')),
     stamp: stampOf(r), finished: names2(r.jobs), state: { paused: false, seen: 0, days: {}, now: [], pinned: [], orders: [], reels: [], activity: [], ...json(r.schedule, {}) }, reels: reelsOf(r),
-    settings: json(r.settings), plan: json(r.plan),
+    settings: json(r.settings), plan: json(r.plan), stats: json(r.stats),
   };
 }
 
@@ -106,7 +107,28 @@ const plainStep = s => Object.entries(STEPS).find(([k]) => s?.toLowerCase().incl
 
 // The website is its own project. This starts the same job its timer starts.
 const siteJob = `/repos/${OWNER}/${SITE_REPO}/actions/workflows/update.yml`;
-export const startWebsite = () => call(`${siteJob}/dispatches`, { method: 'POST', body: { ref: 'main' } });
+export const startWebsite = inputs => call(`${siteJob}/dispatches`, { method: 'POST', body: { ref: 'main', ...(inputs && { inputs }) } });
+const SITE_FILES = { control: 'control.json', index: 'index.json', topics: 'topics.json', missed: 'missed.json' };
+export async function loadWebsite() {
+  const [r, { workflow_runs: runs }] = await Promise.all([
+    call('/graphql', { method: 'POST', body: { operationName: 'Website', query: `query Website { repository(owner: "${OWNER}", name: "${SITE_REPO}") { ${Object.entries(SITE_FILES).map(([k, f]) => `${k}: object(expression: "main:content/${f}") { ${BLOB} }`).join(' ')} } }` } }), call(`${siteJob}/runs?per_page=1`)]);
+  const d = r.data?.repository; if (!d?.index) throw new Error('The website\'s project could not be read. Check that your Studio key also covers it.');
+  return { control: { paused: false, perDay: null, done: [], log: [], ...json(d.control, {}) }, index: json(d.index, []), topics: json(d.topics, []), missed: json(d.missed, {}), run: runs[0] };
+}
+// Sends requests to the website's job and waits until they are carried out. GitHub drops a waiting run when a newer one comes, so a lost message is sent again.
+export async function sendWebsite(commands, wait = 5000) {
+  const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, studio = JSON.stringify({ id, commands });
+  for (let tries = 0; tries < 3; tries++) {
+    const from = Date.now() - 5000; await startWebsite({ studio });
+    for (const until = Date.now() + 12 * 60_000; Date.now() < until;) {
+      await new Promise(r => setTimeout(r, wait));
+      const w = await loadWebsite().catch(() => null); if (w?.control.done.includes(id)) return w;
+      const { workflow_runs: runs } = await call(`${siteJob}/runs?event=workflow_dispatch&per_page=5`).catch(() => ({ workflow_runs: [] })), mine = runs.filter(r => Date.parse(r.created_at) >= from);
+      if (mine.length && mine.every(r => r.status === 'completed') && mine.some(r => r.conclusion === 'cancelled')) break;
+    }
+  }
+  throw new Error('The website did not take the request. Try again in a few minutes.');
+}
 export const websiteRun = async since => (await call(`${siteJob}/runs?event=workflow_dispatch&per_page=5`)).workflow_runs.find(r => Date.parse(r.created_at) >= since);
 
 // What GitHub is doing right now: { busy, writing, step, off, failed, url }

@@ -1,12 +1,16 @@
-import { OWNER, REPO, KeyError, openFile, getKey, keyLink, load, loadState, send, setKey, startWebsite, websiteRun, working, SITE_REPO } from './github.js';
+import { OWNER, REPO, KeyError, openFile, loadWebsite, sendWebsite, getKey, keyLink, load, loadState, send, setKey, startWebsite, websiteRun, working, SITE_REPO } from './github.js';
 import { h, button, iconButton, icon, menu, dialog, confirm, toast, slide } from './ui.js';
 import { editor } from './editor.js';
 import { addDays, clock, seriesFor, timesFor, needsOk, weekday } from './lib/schedule.js';
 import { isRepeat } from './lib/topics.js';
 import { predict } from './predict.js';
+import { dashboard } from './dashboard.js';
+import { websiteScreens } from './website.js';
 
 const app = document.getElementById('app');
-const VIEWS = { today: 'Today', create: 'Create', reels: 'Reels', calendar: 'Calendar', library: 'Library', settings: 'Settings' };
+const AREAS = { dashboard: ['Dashboard', { dashboard: 'Dashboard' }], instagram: ['Instagram', { today: 'Today', create: 'Create', reels: 'Reels', calendar: 'Calendar', library: 'Library', settings: 'Settings' }], website: ['Website', { site: 'Overview', lessons: 'Lessons', topics: 'Topics' }] };
+const VIEWS = Object.assign({}, ...Object.values(AREAS).map(a => a[1])), areaOf = v => Object.keys(AREAS).find(k => v in AREAS[k][1]);
+let web = null, webBusy = false, webAt = 0;
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], LEVELS = { easy: 'Easy', medium: 'Medium', deep: 'Deep' };
 const HOURS = Array.from({ length: 18 }, (_, i) => `${String(i + 6).padStart(2, '0')}:00`);
 let data, run = { busy: false }, sending = [], raw = '', timer, week = 0, shelf = 'queue', search = '', draftTopics = '', form = null;
@@ -273,7 +277,24 @@ function filmCard(r) {
       ['held', 'ask', 'ready'].includes(stage) && !sending && [button('Ask for a change', change), button('Skip', skip)], r.posted?.link && h('a', { class: 'btn', href: r.posted.link, target: '_blank', rel: 'noopener' }, 'See on Instagram'))));
 }
 
+// The website is its own project, so it is read on its own and only when a page needs it
+async function refreshWebsite(force) {
+  if (!force && web && Date.now() - webAt < 60_000) return;
+  webAt = Date.now();
+  try { web = await loadWebsite(); } catch (e) { if (!web || web.error) web = { error: e instanceof KeyError ? 'Your key can\'t open the website\'s project yet. Add the techinsketches repository to it on GitHub.' : e.message }; }
+  if (!handsFull()) render();
+}
+async function askWebsite(command) {
+  if (webBusy) return; webBusy = true; render(); const before = web.control.log[0]?.at;
+  try { web = await sendWebsite([command], LOCAL ? 400 : 5000); webAt = Date.now(); const news = web.control.log.filter(a => !before || a.at > before); for (const a of news) toast(a.text, a.ok); if (command.do === 'fix' && !news.length) toast('The AI is working on the lesson. It can take a few minutes.'); }
+  catch (e) { if (e instanceof KeyError) siteKeyHelp(); else toast(e.message, false); }
+  finally { webBusy = false; if (!handsFull()) render(); }
+}
+const site = key => () => { if (!web) { refreshWebsite(); return h('header', { class: 'head' }, h('div', {}, h('h1', {}, VIEWS[key]), h('p', { role: 'status' }, 'Opening the website\'s project'))); } refreshWebsite(); if (web.error) return [h('header', { class: 'head' }, h('h1', {}, VIEWS[key])), h('div', { class: 'empty' }, h('p', {}, web.error), button('Try again', () => { web = null; render(); }))]; return websiteScreens({ w: web, run: web.run, site: data.settings.instagram.website, ask: askWebsite, ago, many, sending: webBusy, redraw: render })[key](); };
+
 const screens = {
+  dashboard() { refreshWebsite(); return dashboard({ stats: data.stats, website: web, seriesName: id => data.settings.series.find(s => s.id === id)?.name, ago, many, redraw: render }); },
+  site: site('site'), lessons: site('lessons'), topics: site('topics'),
   today() {
     const t = now(), days = [t.day, addDays(t.day, 1)], next = days.flatMap(d => planned(d).map(p => ({ ...p, day: d }))).find(p => p.state === 'waiting' && !p.needsOk && (p.day > t.day || p.time >= t.time));
     const waiting = days.flatMap(d => planned(d).filter(p => p.needsOk).map(p => ({ ...p, day: d }))), ready = freePosts().length;
@@ -412,13 +433,14 @@ function status() {
 
 function render() {
   stale = false;
-  const [view, id] = location.hash.slice(1).split('/'), name = VIEWS[view] ? view : view === 'edit' ? 'library' : 'today';
+  const [view, id] = location.hash.slice(1).split('/'), name = VIEWS[view] ? view : view === 'edit' ? 'library' : 'dashboard', area = areaOf(name);
   const e = view === 'edit' && post(id), waiting = e && data.queue.includes(e);
   const y = scrollY, body = e ? editor({ entry: e, lookOf: p => lookOf(e, p), link: e.link, locked: !waiting || !!e.container || data.state.now.includes(id), jobs: data.state.orders.filter(o => o.id === id), onBack: () => (history.length > 1 ? history.back() : go('library')),
     onPostNow: () => postNow(id), onSave: p => ask({ do: 'save', id, post: p }), onAsk: c => ask(c) }) : h('div', {}, screens[name]());
   const p = data.state.paused;
-  app.replaceChildren(h('nav', { 'aria-label': 'Main' }, h('a', { class: 'brand', href: '#today' }, h('img', { src: 'icon.png', alt: '', width: 36, height: 36 }), h('span', {}, 'Sketch Studio')),
-    h('ul', {}, Object.entries(VIEWS).map(([k, n]) => h('li', {}, h('a', { href: `#${k}`, 'aria-current': k === name ? 'page' : undefined }, icon(k), h('span', {}, n))))),
+  app.replaceChildren(h('nav', { 'aria-label': 'Main' }, h('a', { class: 'brand', href: '#dashboard' }, h('img', { src: 'icon.png', alt: '', width: 36, height: 36 }), h('span', {}, 'Sketch Studio')),
+    h('div', { class: 'areas' }, Object.entries(AREAS).map(([k, [n, views]]) => h('a', { href: `#${Object.keys(views)[0]}`, 'aria-current': k === area ? 'true' : undefined }, n))),
+    Object.entries(AREAS).map(([k, [n, views]]) => h('div', { class: `group ${k === area ? 'on' : ''} ${k}` }, k !== 'dashboard' && h('p', {}, n), h('ul', { style: `--n:${Object.keys(views).length}` }, Object.entries(views).map(([v, label]) => h('li', {}, h('a', { href: `#${v}`, 'aria-current': v === name ? 'page' : undefined }, icon(v), h('span', {}, label))))))),
     h('div', { class: `switch ${p || run.off ? 'stopped' : ''}` }, h('p', {}, run.off ? 'Switched off on GitHub' : p ? 'Paused' : 'Posting is on'), button(p ? 'Resume' : 'Pause', async () => { if (p || await confirm('Pause posting?', 'Nothing will be written or posted by itself until you resume. "Post now" still works.', 'Pause')) ask({ do: p ? 'resume' : 'pause' }); }, { icon: p ? 'play' : 'pause' }))),
   h('main', { id: 'main', class: name }, bar, body));
   document.title = `${e ? e.topic : VIEWS[name]} | Sketch Studio`;
