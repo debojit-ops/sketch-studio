@@ -211,3 +211,4 @@ dialog::backdrop { background: rgb(25 30 48 / .55) }
 .film { grid-template-columns: 96px 1fr; align-items: start } .film > div { display: grid; gap: .5rem }
 .reel-cover { width: 96px; aspect-ratio: 9/16; object-fit: cover; border-radius: 8px; background: var(--sunk) } .reel-cover.none { visibility: hidden }
 .reel-video { display: block; width: min(320px, 100%); aspect-ratio: 9/16; margin: 0 auto 1rem; border-radius: var(--r); background: #000 }
+.reel-card > p .flag, .film p .flag { margin-right: .4rem } .reel-mini { display: grid; place-items: center; min-height: 64px; border-radius: 8px; background: var(--ink); color: #ffd445 } .reel-mini .icon { width: 1.8em; height: 1.8em } .event.reel-event { background: var(--ink); color: #fff }
