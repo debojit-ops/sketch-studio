@@ -274,7 +274,7 @@ function filmCard(r) {
   const send = async () => { if (await confirm('Post this Reel now?', `It goes live on @${data.settings.instagram.username} in a few minutes. Posting outside the usual times can move Reels out of the centre column.`, 'Post now')) ask({ do: 'reel-post', name: r.name }); };
   return h('article', { class: 'reel-card film' }, cover, h('div', {}, reelTitle(r), reelFlags(r), r.posted && h('p', { class: 'state' }, `Posted ${ago(r.posted.posted)}`), scriptParts(r),
     h('div', { class: 'acts' }, button('Watch', watch, { icon: 'play' }), ['held', 'ask'].includes(stage) && button('Approve', approve, { kind: 'main', icon: 'check' }), stage === 'ready' && !sending && button('Post now', send, { icon: 'send' }),
-      ['held', 'ask', 'ready'].includes(stage) && !sending && [button('Ask for a change', change), button('Skip', skip)], r.posted?.link && h('a', { class: 'btn', href: r.posted.link, target: '_blank', rel: 'noopener' }, 'See on Instagram'))));
+      ['held', 'ask', 'ready'].includes(stage) && !sending && [button('Ask for a change', change), button('Skip', skip)], r.posted?.link && h('a', { class: 'btn', href: r.posted.link, target: '_blank', rel: 'noopener' }, 'See on Instagram'), r.posted?.youtube?.link && h('a', { class: 'btn', href: r.posted.youtube.link, target: '_blank', rel: 'noopener' }, 'See on YouTube'))));
 }
 
 // The website is its own project, so it is read on its own and only when a page needs it
@@ -356,7 +356,7 @@ const screens = {
       on('drawing', 'change', 'use', 'making').length > 0 && part('Being made', 'New videos are made between 10 pm and 6 am.', on('drawing', 'change', 'use', 'making'), scriptCard, ''),
       five.length > 0 && part(`Scripts from the night of ${new Date(`${last}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })}`, 'The best 2 become videos. The others are spares.', five, scriptCard, ''),
       older.length > 0 && part('Earlier spares', 'They are removed after about 10 days, when trends have moved on.', older, scriptCard, ''),
-      posted.length > 0 && part('Posted', 'These were sent to Instagram.', posted.slice(0, 20), filmCard, '')];
+      posted.length > 0 && part('Posted', 'These are on Instagram, and the newer ones on YouTube too.', posted.slice(0, 20), filmCard, '')];
   },
 
   calendar() {
