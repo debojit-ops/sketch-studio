@@ -82,7 +82,7 @@ main section { display: grid; gap: .8rem; min-width: 0 }
 .sheet .slide { position: absolute; top: 0; left: 0; transform: scale(var(--fit, .2)); transform-origin: 0 0; pointer-events: none }
 .tag { display: inline-block; padding: .05rem .5rem; border-radius: 5px; font-size: .8rem; font-weight: 650; white-space: nowrap }
 .tag.blue, .event.blue { background: #dceafe; color: #1c4690 } .tag.green, .event.green { background: #d3f3df; color: #0e5736 } .tag.purple, .event.purple { background: #e9defe; color: #50309a }
-.tag.orange, .event.orange { background: #ffe6c8; color: #7d3a05 } .tag.yellow, .event.yellow { background: #fff0b8; color: #6b4600 } .tag.red, .event.red { background: #ffdde3; color: #8d1c33 }
+.tag.orange, .event.orange { background: #ffe6c8; color: #7d3a05 } .tag.yellow, .event.yellow { background: #fff0b8; color: #6b4600 } .tag.red, .event.red { background: #ffdde3; color: #8d1c33 } .tag.teal, .event.teal { background: #d3f2f2; color: #0b5a5f }
 .flag { padding: .05rem .5rem; border-radius: 5px; background: var(--warn-tint); color: var(--warn); font-size: .8rem; font-weight: 650 }
 .flag.bad { background: var(--bad-tint); color: var(--bad) } .flag.go { background: var(--pen); color: #fff }
 
