@@ -298,7 +298,7 @@ const screens = {
   today() {
     const t = now(), days = [t.day, addDays(t.day, 1)], next = days.flatMap(d => planned(d).map(p => ({ ...p, day: d }))).find(p => p.state === 'waiting' && !p.needsOk && (p.day > t.day || p.time >= t.time));
     const waiting = days.flatMap(d => planned(d).filter(p => p.needsOk).map(p => ({ ...p, day: d }))), ready = freePosts().length;
-    const title = data.state.paused ? 'Posting is paused' : next ? `Next post ${next.day === t.day ? 'today' : 'tomorrow'} at ${hour(next.time)}` : waiting.length ? `${many(waiting.length, 'post')} waiting for your ok` : 'Nothing is lined up yet';
+    const title = data.state.paused ? 'Posting is paused' : data.state.hold && `${data.state.hold.day} ${data.state.hold.time}` > `${t.day} ${t.time}` ? `Instagram is limiting us: posting waits until ${data.state.hold.day === t.day ? 'today' : 'tomorrow'} at ${hour(data.state.hold.time)}` : next ? `Next post ${next.day === t.day ? 'today' : 'tomorrow'} at ${hour(next.time)}` : waiting.length ? `${many(waiting.length, 'post')} waiting for your ok` : 'Nothing is lined up yet';
     return [
       h('header', { class: 'head' }, h('div', {}, h('h1', {}, title), h('p', {}, `${many(ready, 'more post')} ready to use. ${many(data.postedCount, 'post')} published so far.`)),
         waiting.length > 0 && button(waiting.length === 1 ? 'Approve it' : `Approve all ${waiting.length}`, () => ask(days.filter(d => waiting.some(w => w.day === d)).map(day => ({ do: 'approve', day }))), { kind: 'main', icon: 'check' }),
