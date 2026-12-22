@@ -265,7 +265,7 @@ const reelFile = (r, f, type) => { const url = (r.posted ?? r.video)?.files?.[f]
 function scriptParts(r, open = false) {
   const c = r.check, source = k => k.url && /^https:/.test(k.url) && h('p', { class: 'hint' }, k.quote && `“${k.quote}” `, h('a', { href: k.url, target: '_blank', rel: 'noopener' }, new URL(k.url).hostname.replace('www.', '')));
   return [c?.change && h('p', { class: 'hint' }, `You asked: ${c.change}`),
-    c?.open.length > 0 && !r.posted && h('div', { class: 'banner warn' }, icon('alert'), h('div', {}, h('p', {}, h('strong', {}, `The fact check found ${many(c.open.length, 'problem')}`)), h('ul', { class: 'steps' }, c.open.map(o => h('li', {}, o.problem))))),
+    c?.open.length > 0 && !r.posted && h('div', { class: 'banner warn' }, icon('alert'), h('div', {}, h('p', {}, h('strong', {}, `The fact check found ${many(c.open.length, 'problem')}`)), h('ul', { class: 'problems' }, c.open.map(o => h('li', {}, o.problem))))),
     r.video?.hold && h('div', { class: 'banner warn' }, icon('alert'), h('p', {}, `Check the video: ${r.video.hold}`)),
     h('details', { open }, h('summary', {}, 'Script'), h('div', { class: 'script' }, r.story.scenes.map(s => h('p', {}, s.say)))),
     c?.claims.length > 0 && h('details', {}, h('summary', {}, `Sources for ${many(c.claims.length, 'claim')}`), h('ul', { class: 'claims' }, c.claims.map(k => h('li', {}, h('p', {}, h('span', { class: `flag ${VERDICTS[k.verdict]?.[0] ?? ''}` }, VERDICTS[k.verdict]?.[1] ?? k.verdict), ' ', k.claim), source(k)))))];
@@ -541,7 +541,7 @@ function login(problem) {
       e.preventDefault(); if (!box.value.trim()) return box.focus();
       connect.disabled = true; connect.textContent = 'Checking your key'; error.textContent = ''; setKey(box.value.trim());
       try { await refresh(); render(); try { localStorage.setItem('studio-seen', '1'); } catch {} } catch (x) { setKey(null); error.textContent = x.message; connect.disabled = false; connect.textContent = 'Connect'; }
-    } }, h('ol', { class: 'steps' },
+    } }, h('ol', { class: 'key-steps' },
       step('Open GitHub', h('p', {}, 'Most of the form is already filled in for you.'), h('a', { class: 'btn', href: keyLink, target: '_blank', rel: 'noopener' }, 'Make a key on GitHub', icon('out'))),
       step('Choose your projects', h('p', {}, 'Under ', h('strong', {}, 'Repository access'), ', choose ', h('strong', {}, 'Only select repositories'), '. Pick ', h('strong', {}, REPO), ' and ', h('strong', {}, SITE_REPO), '. Then choose ', h('strong', {}, 'Generate token'), ' and copy it.')),
       step('Paste the key here', h('label', { for: 'key', class: 'sr-only' }, 'Your key'), h('div', { class: 'paste' }, box, paste), error, connect))),

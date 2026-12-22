@@ -163,7 +163,7 @@ main .col { display: flex; flex-direction: column; gap: .45rem; min-height: 270p
 
 /* settings */
 .two-col.even { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem } .two-col.even .stack { gap: 1.2rem }
-.card { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; align-content: start; padding: 1.2rem; border-radius: 14px; background: var(--panel) } .card > .btn { justify-self: start } .card h3 { font-size: .975rem } .card > h3 { margin-top: .5rem } .line { display: flex; align-items: center; justify-content: space-between; gap: 1rem }
+.card { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; align-content: start; padding: 1.2rem; border-radius: 14px; background: var(--panel) } .card > .btn { justify-self: start } .card h3 { font-size: .975rem } .card > h3 { margin-top: .5rem } .card .line { display: flex; align-items: center; justify-content: space-between; gap: 1rem }
 .switches { display: grid } .switch { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .75rem 0; border-top: 1px solid var(--rule); cursor: pointer } .switch strong { display: block; font-weight: 650 } .switch small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--soft); font-size: .875rem; line-height: 1.4 }
 .switch input { flex: none; appearance: none; position: relative; width: 46px; height: 28px; margin: 0; border-radius: 99px; background: #8a93aa; cursor: pointer; transition: background .15s } .switch input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: translate .15s var(--ease) } .switch input:checked { background: var(--pen) } .switch input:checked::after { translate: 18px 0 }
 .ready-bar .acts { display: flex; gap: .4rem } .ready-bar[hidden] { display: none } .goalbar { height: 12px; border-radius: 99px; background: #dbe2f3; overflow: hidden } .goalbar i { display: block; height: 100%; border-radius: 99px; background: var(--pen) }
@@ -191,7 +191,7 @@ fieldset { display: grid; gap: .7rem; margin: 0; padding: 0; border: 0; min-widt
 .tick { display: flex; gap: .6rem } .inline { display: grid; grid-template-columns: 1fr auto; gap: .4rem .6rem } .inline label { grid-column: 1/-1; font-weight: 600; font-size: .9rem }
 .ask { display: grid; gap: .5rem; padding: 1rem; border-radius: var(--r); background: var(--pen-tint) } .ask label { font-weight: 600 } .ask .btn { justify-self: start }
 .zoom { display: grid; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in } .where { font-weight: 650; font-size: .925rem } .reelside { display: grid; gap: .4rem; min-width: 0 } .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem }
-.marks { display: flex; gap: .4rem } .mark { min-height: 36px; padding: 0 .8rem; border: 1px solid var(--rule); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; font-size: .875rem; font-weight: 600; cursor: pointer } .mark:hover { background: var(--pen-tint) } .mark.hl { background: linear-gradient(transparent 22%, #ffe07a 22% 80%, transparent 80%) center/calc(100% - 1.1rem) 100% no-repeat var(--panel) } .mark.ac { color: var(--pen) }
+.marks { display: flex; gap: .4rem } .marks .mark { min-height: 36px; padding: 0 .8rem; border: 1px solid var(--rule); border-radius: 8px; background: var(--panel); color: var(--ink); font: inherit; font-size: .875rem; font-weight: 600; cursor: pointer } .marks .mark:hover { background: var(--pen-tint) } .marks .mark.hl { background: linear-gradient(transparent 22%, #ffe07a 22% 80%, transparent 80%) center/calc(100% - 1.1rem) 100% no-repeat var(--panel) } .marks .mark.ac { color: var(--pen) }
 .pick-ink { display: flex; align-items: center; gap: .7rem; width: 100%; min-height: 56px; padding: .2rem .7rem; border: 1px solid #98a2ba; border-radius: 8px; background: #fdfaf1; color: var(--ink); font: inherit; text-align: left; cursor: pointer } .pick-ink:hover { border-color: var(--pen) } .pick-ink:disabled { cursor: not-allowed; opacity: .7 } .ink-icon { flex: none; width: 46px; height: 46px } .ink-icon svg { display: block; width: 100%; height: 100% }
 .inks { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: .5rem !important } .inks button { display: grid; justify-items: center; gap: .3rem; padding: .7rem .3rem; border: 1.5px solid transparent; border-radius: 10px; background: #fdfaf1; color: var(--ink); font: inherit; font-size: .875rem; cursor: pointer } .inks .ink-icon { width: 60px; height: 60px } .inks button:hover { border-color: #a9bbec } .inks [aria-pressed=true] { border-color: var(--pen); background: var(--pen-tint) }
 
@@ -208,7 +208,7 @@ dialog::backdrop { background: rgb(25 30 48 / .55) }
 
 /* sign in */
 .login { grid-column: 1/-1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.4rem; align-content: center; justify-self: center; width: min(100%, 520px); min-height: 100dvh } .login header { display: grid; justify-items: center; gap: .5rem; text-align: center } .login header img { border-radius: 18px } .error { color: var(--bad) } .error:empty { display: none }
-.login .steps { display: grid; margin: 0; padding: 0; list-style: none; counter-reset: step; border-radius: 16px; background: var(--panel) } .steps li { counter-increment: step; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: .9rem; padding: 1.2rem } .steps li + li { border-top: 1px solid var(--rule) } .steps li::before { content: counter(step); display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--pen-tint); color: var(--pen-deep); font-weight: 700 } .steps li > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem } .steps h2 { font-size: 1.05rem; line-height: 32px } .steps p { color: var(--soft) } .steps p strong { color: var(--ink) } .steps .error { color: var(--bad) } .steps a.btn { justify-self: start } .paste { display: flex; gap: .5rem } .paste input { flex: 1; min-width: 0 } .steps .btn { min-height: 44px }
+.key-steps { display: grid; margin: 0; padding: 0; list-style: none; counter-reset: step; border-radius: 16px; background: var(--panel) } .key-steps li { counter-increment: step; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: .9rem; padding: 1.2rem } .key-steps li + li { border-top: 1px solid var(--rule) } .key-steps li::before { content: counter(step); display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--pen-tint); color: var(--pen-deep); font-weight: 700 } .key-steps li > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem } .key-steps h2 { font-size: 1.05rem; line-height: 32px } .key-steps p { color: var(--soft) } .key-steps p strong { color: var(--ink) } .key-steps .error { color: var(--bad) } .key-steps a.btn { justify-self: start } .paste { display: flex; gap: .5rem } .paste input { flex: 1; min-width: 0 } .key-steps .btn { min-height: 44px }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 
 /* dashboard */
@@ -263,6 +263,7 @@ dialog::backdrop { background: rgb(25 30 48 / .55) }
 .sad .meter, .sad .smile { display: none } .sad .pen.sad { display: inline }
 @media (prefers-reduced-motion: reduce) { .pen { stroke-dashoffset: 0 } .eyes { opacity: 1 } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important } }
+.problems { display: grid; gap: .5rem; margin-top: .4rem; padding-left: 1.1rem; list-style: disc }
 .steps { list-style: decimal; display: grid; gap: .6rem; padding-left: 1.5rem; margin: .8rem 0 }
 
 /* reels */
@@ -277,7 +278,7 @@ dialog::backdrop { background: rgb(25 30 48 / .55) }
 .reel-video { display: block; width: min(320px, 100%); aspect-ratio: 9/16; margin: 0 auto 1rem; border-radius: var(--r); background: #000 }
 .reel-card > p .flag, .film p .flag { margin-right: .4rem } .reel-mini { display: grid; place-items: center; min-height: 64px; border-radius: 8px; background: var(--ink); color: #ffd445 } .reel-mini .icon { width: 1.8em; height: 1.8em } .event.reel-event { background: var(--ink); color: #fff }
 @media (max-width: 760px) {
-  .film { grid-template-columns: 76px minmax(0, 1fr) } .reel-cover { width: 76px } .film > .acts { grid-column: 1/-1 } .film > .acts > .btn { flex: 1; min-height: 44px }
+  .film { grid-template-columns: 76px minmax(0, 1fr) } .reel-cover { width: 76px } .film > div:not(.acts) { display: contents } .film h3 { align-self: end } .film h3 + p { align-self: start } .reel-cover { grid-row: 1 / span 2 } .film > div > :not(h3, h3 + p, .btn, .menu-holder), .film > .acts { grid-column: 1/-1 } .film > .acts > .btn { flex: 1; min-height: 44px }
 }
 
 /* calendar and editor on small screens */
@@ -292,12 +293,12 @@ dialog::backdrop { background: rgb(25 30 48 / .55) }
   .stage { top: calc(56px + env(safe-area-inset-top)) } .row { flex-wrap: wrap } .row .field { flex: 1 1 calc(100% - 3.5rem) }
   .is-editing .tabbar { display: none } .editbar { position: fixed; z-index: 10; inset: auto 0 0; padding: .55rem 1rem calc(.55rem + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--rule) } .editbar .btn { min-height: 44px } .editbar .btn:not(.square) { flex: 1 }
   .week-head { margin-bottom: -1.4rem } .week-head .tools { justify-content: space-between } .week-head .btn { min-height: 44px }
-  .mark { min-height: 44px } .ready-bar { bottom: calc(80px + env(safe-area-inset-bottom)); width: 100% }
+  .marks .mark { min-height: 44px } .ready-bar { bottom: calc(80px + env(safe-area-inset-bottom)); width: 100% }
 }
 
 /* settings, dashboard and sign-in on small screens */
 @media (max-width: 1000px) { .two-col.even { grid-template-columns: minmax(0, 1fr) } }
 @media (max-width: 760px) {
   .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100% } .filter { display: grid; gap: .25rem } .filter select { width: 100% }
-  .login { padding-block: 1.5rem } .steps li { padding: 1rem } .steps button[type=submit] { width: 100% } .stepper .btn { min-width: 44px; min-height: 44px }
+  .login { padding-block: 1.5rem } .key-steps li { padding: 1rem } .key-steps button[type=submit] { width: 100% } .stepper .btn { min-width: 44px; min-height: 44px }
 }
