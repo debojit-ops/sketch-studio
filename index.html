@@ -13,9 +13,13 @@
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="slide.css">
 <link rel="stylesheet" href="style.css">
+<script src="boot.js"></script>
 </head>
 <body>
-<div id="app"><p class="boot">Opening Sketch Studio…</p></div>
+<div id="app"><div class="side" aria-hidden="true"><div class="brand"><img src="icon.png" alt="" width="36" height="36"><span>Sketch Studio</span></div></div><div class="top" aria-hidden="true"><div class="brand"><img src="icon.png" alt="" width="32" height="32"><span>Sketch Studio</span></div></div>
+<main aria-busy="true"><div class="bones"><div class="sk" style="width:180px;height:34px"></div><div class="two-col"><div class="stack"><div class="hero"><div class="sk hero-pic"></div><div class="hero-text"><div class="sk" style="width:45%;height:22px"></div><div class="sk" style="width:90%;height:26px"></div><div class="sk" style="width:70%;height:18px"></div></div></div><div class="sk" style="width:100%;height:44px"></div><div class="sk" style="width:100%;height:44px"></div><div class="sk" style="width:100%;height:44px"></div><div class="sk" style="width:100%;height:44px"></div></div><div class="stack"><div class="sk" style="width:100%;height:150px"></div><div class="sk" style="width:100%;height:130px"></div></div></div></div></main></div>
+<div id="load"><svg viewBox="140 140 800 800" aria-hidden="true"><circle class="sky" cx="540" cy="540" r="383"/><path class="ray" d="M540 199v30M363 230l15 30M717 230l-15 30M240 346l32 16M840 346l-32 16"/><path class="glass" d="M445 672C435 585 340 555 340 455C345 250 735 250 740 455C740 555 645 585 635 672Z"/><path class="pen" pathLength="1" d="M445 672C435 585 340 555 340 455C345 250 735 250 740 455C740 555 645 585 635 672Z"/><path class="pen two" pathLength="1" d="M460 721L620 716"/><path class="pen three" pathLength="1" d="M480 768L598 763"/><g class="eyes"><circle cx="470" cy="450" r="21"/><circle cx="610" cy="450" r="21"/></g><path class="pen smile" pathLength="1" d="M470 522Q540 588 610 522"/><path class="pen sad" pathLength="1" d="M470 550Q540 490 610 550"/></svg>
+<h1>Sketch Studio</h1><div class="meter"><i></i></div><p role="status">Getting your posts</p><button type="button" class="btn main" hidden>Try again</button></div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <iframe id="drawer" src="slide.html" title="Slide drawing area" aria-hidden="true" tabindex="-1"></iframe>
 <script type="module" src="app.js"></script>

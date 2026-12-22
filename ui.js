@@ -43,9 +43,9 @@ export function toast(text, ok = true, link, linkText = 'See details') {
 }
 
 // Shows a dialog. build(close) returns its contents; resolves with whatever close() was given.
-export function dialog(title, build, { wide } = {}) {
+export function dialog(title, build, { wide, sheet } = {}) {
   return new Promise(resolve => {
-    const d = h('dialog', { class: wide ? 'wide' : '', 'aria-label': title });
+    const d = h('dialog', { class: wide ? 'wide' : sheet ? 'from-below' : '', 'aria-label': title });
     const close = value => { d.returnValue = ''; d.close(); d.remove(); resolve(value); };
     d.addEventListener('cancel', e => { e.preventDefault(); close(); });
     d.addEventListener('click', e => { if (e.target === d) close(); });
@@ -74,6 +74,23 @@ export function menu(label, items) {
   return h('span', { class: 'menu-holder' }, b, list);
 }
 
+// A row of filter buttons with counts. options: [[value, text, count], ...]. set() gets the chosen value.
+export function pills(label, options, value, set, kind = 'pills') {
+  const all = options.map(([v, text, n]) => h('button', { type: 'button', 'aria-pressed': String(v === value), onclick: e => { for (const b of all) b.setAttribute('aria-pressed', String(b === e.currentTarget)); set(v); } }, text, n !== undefined && h('span', {}, ` ${n}`)));
+  const row = h('div', { class: kind, role: 'group', 'aria-label': label }, all);
+  requestAnimationFrame(() => { const on = all.find(b => b.getAttribute('aria-pressed') === 'true'); if (on && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - row.offsetLeft - 24; });
+  return row;
+}
+
+// A long list, a part at a time. How far it was opened is remembered under key.
+const far = new Map(), PART = 20;
+export function longList(key, items, row, attrs, part = PART) {
+  const list = h('ul', attrs), more = button('', () => { const from = far.get(key) ?? part; far.set(key, from + PART); draw(); list.children[from]?.querySelector('a, button')?.focus(); }, { kind: 'more' });
+  const draw = () => { const n = far.get(key) ?? part; list.append(...items.slice(list.children.length, n).map(row)); more.hidden = n >= items.length; more.querySelector('span').textContent = `Show ${Math.min(PART, items.length - n)} more of ${items.length - n}`; };
+  more.append(h('span', {})); draw();
+  return [list, more];
+}
+
 // ---- drawn slides ----
 let engine;
 export const ready = new Promise(resolve => {
@@ -98,6 +115,23 @@ export function drawSlide(look, i) {
     copy.removeAttribute('id');
     return { html: copy.outerHTML, problems };
   } catch { return { html: '', problems: ['This slide is missing something. Fill in every box.'] }; }
+}
+
+// One drawing from the slides on its own, for choosing between them
+const inks = new Map();
+export function ink(name, theme = 'blue') {
+  const el = h('span', { class: 'ink-icon', 'aria-hidden': 'true' });
+  ready.then(() => {
+    const key = `${name}|${theme}`;
+    if (!inks.has(key)) {
+      engine.renderSlide({ id: name, theme, series: '', slides: [S => engine.drawIcon(S, name, 540, 700, 400)] }, 0);
+      const svg = engine.document.querySelector('#slide svg'), copy = svg.cloneNode(false);
+      copy.append(svg.lastChild.cloneNode(true)); copy.setAttribute('viewBox', '290 450 500 500'); copy.removeAttribute('width'); copy.removeAttribute('height');
+      inks.set(key, copy.outerHTML);
+    }
+    el.innerHTML = inks.get(key);
+  });
+  return el;
 }
 
 const fit = new ResizeObserver(all => { for (const e of all) e.target.style.setProperty('--fit', e.contentRect.width / 1080); });

@@ -64,7 +64,8 @@ export async function openFile(path, type) {
   return opened.get(path);
 }
 
-export async function load() {
+// step(n) is told how far it is: 1 when the posts are here, 2 when the published ones are too
+export async function load(step = () => {}) {
   const r = await query('Load', `query Load { ${REPO_ARGS} {
     ${folder('queue')} ${folder('skipped')}
     ${['stories', 'checks'].map(d => `${d}: object(expression: "main:reels/${d}") { ... on Tree { entries { name object { ${BLOB} } } } }`).join(' ')}
@@ -76,11 +77,13 @@ export async function load() {
     stats: object(expression: "main:stats.json") { ${BLOB} }
     jobs: object(expression: "main:jobs") { ... on Tree { entries { name } } }
   } }`);
+  step(1);
   // Only the newest posted ones are read in full, so this stays quick after years of posts.
   const day = n => n.match(/\d{4}-\d\d-\d\d/)?.[0] ?? '';
   const names = (r.posted?.entries ?? []).map(e => e.name).filter(n => /^[\w-]+$/.test(n)).sort((a, b) => day(b).localeCompare(day(a)));
   const recent = names.slice(0, 40);
   const done = recent.length ? await query('Posted', `query Posted { ${REPO_ARGS} { ${recent.map((n, i) => `p${i}: object(expression: "main:posted/${n}/post.json") { ${BLOB} }`).join(' ')} } }`) : {};
+  step(2);
   return {
     queue: posts(r.queue), skipped: posts(r.skipped), postedCount: names.length,
     posted: recent.map((id, i) => ({ id, ...json(done[`p${i}`], {}) })).filter(p => p.post).sort((a, b) => (b.posted ?? '').localeCompare(a.posted ?? '')),

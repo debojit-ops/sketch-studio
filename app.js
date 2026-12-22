@@ -1,5 +1,5 @@
 import { OWNER, REPO, KeyError, openFile, loadWebsite, sendWebsite, getKey, keyLink, load, loadState, send, setKey, startWebsite, websiteRun, working, SITE_REPO } from './github.js';
-import { h, button, iconButton, icon, menu, dialog, confirm, toast, slide } from './ui.js';
+import { h, button, iconButton, icon, menu, dialog, confirm, toast, slide, pills, longList } from './ui.js';
 import { editor } from './editor.js';
 import { addDays, clock, seriesFor, timesFor, needsOk, weekday } from './lib/schedule.js';
 import { isRepeat } from './lib/topics.js';
@@ -8,12 +8,13 @@ import { dashboard } from './dashboard.js';
 import { websiteScreens } from './website.js';
 
 const app = document.getElementById('app');
-const AREAS = { dashboard: ['Dashboard', { dashboard: 'Dashboard' }], instagram: ['Instagram', { today: 'Today', create: 'Create', reels: 'Reels', calendar: 'Calendar', library: 'Library', settings: 'Settings' }], website: ['Website', { site: 'Overview', lessons: 'Lessons', topics: 'Topics' }] };
-const VIEWS = Object.assign({}, ...Object.values(AREAS).map(a => a[1])), areaOf = v => Object.keys(AREAS).find(k => v in AREAS[k][1]);
+const AREAS = { posts: ['', { today: 'Today', create: 'Create', calendar: 'Calendar', library: 'Library', reels: 'Reels' }], results: ['Results', { dashboard: 'Dashboard' }], website: ['Website', { site: 'Overview', lessons: 'Lessons', topics: 'Topics' }], setup: ['', { settings: 'Settings' }] };
+const TABS = ['today', 'create', 'calendar', 'library'];
+const VIEWS = Object.assign({}, ...Object.values(AREAS).map(a => a[1]));
 let web = null, webBusy = false, webAt = 0;
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], LEVELS = { easy: 'Easy', medium: 'Medium', deep: 'Deep' };
 const HOURS = Array.from({ length: 18 }, (_, i) => `${String(i + 6).padStart(2, '0')}:00`);
-let data, run = { busy: false }, sending = [], raw = '', timer, week = 0, shelf = 'queue', search = '', draftTopics = '', form = null;
+let data, run = { busy: false }, sending = [], raw = '', timer, week = 0, shelf = 'queue', search = '', draftTopics = '', form = null, allNews = false, only = '', order = 'plan', reelTab = '', ideaKind = '', dayAt = 0;
 
 const conf = () => data.settings.schedule, now = () => clock(new Date(), conf().timezone);
 const series = id => data.settings.series.find(s => s.id === id) ?? { name: id, theme: 'blue' };
@@ -41,8 +42,8 @@ function fail(e) {
 const LOCAL = location.hostname === 'localhost';
 
 // Fetches the real data, then puts back anything that is still on its way to GitHub.
-async function refresh() {
-  const before = data, [fresh, busy] = await Promise.all([load(), working().catch(() => run)]);
+async function refresh(step) {
+  const before = data, [fresh, busy] = await Promise.all([load(step), working().catch(() => run)]);
   raw = fresh.stamp;
   fresh.state.orders = fresh.state.orders.filter(o => !fresh.finished.includes(o.key));
   for (const s of sending) if (!s.id || s.id > fresh.state.seen) for (const c of s.list) predict(fresh, c, clock(new Date(), fresh.settings.schedule.timezone).day);
@@ -147,10 +148,11 @@ async function swap(slot) {
 }
 const skip = async id => { if (await confirm('Skip this post?', `"${post(id).topic}" will not go out. You can bring it back from the Library.`, 'Skip post')) ask({ do: 'skip', id }); };
 
-const moreFor = p => {
+const moreFor = (p, first = []) => {
   if (data.state.now.includes(p.id)) return null;
   const slot = slotOf(p.id), later = slot && (slot.day > now().day || slot.time > now().time);
   return menu(`More for ${p.topic}`, [
+    ...first,
     [slot ? 'Move to another time' : 'Schedule', () => chooseTime(p.id)],
     later && ['Swap for another post', () => swap(slot)],
     slot && ['Take off the calendar', () => ask({ do: 'unplan', id: p.id })],
@@ -209,14 +211,34 @@ function cover(p, foot) {
     h('div', { class: 'about' }, h('h3', {}, h('a', { href: `#edit/${p.id}`, draggable: 'false' }, p.topic)), h('p', {}, tag(p), flags(p)), foot));
 }
 
-function slotRow(day, s) {
-  if (s.kind === 'reel') return h('li', { class: `slot ${s.state === 'posted' ? 'over' : ''}` }, h('time', { datetime: `${day}T${s.time}` }, hour(s.time)), h('a', { class: 'mini reel-mini', href: '#reels', 'aria-label': 'Open Reels' }, icon('reels')),
-    h('div', { class: 'about' }, h('h3', {}, h('a', { href: '#reels' }, s.reel ? s.topic : 'Reel')), h('p', {}, h('span', { class: 'flag go' }, 'Reel'), h('span', { class: 'state' }, s.state === 'posted' ? 'Posted' : 'The Reel that has waited longest, or a post if none may go out yet'))));
-  const p = post(s.id), over = s.state === 'posted';
-  return h('li', { class: `slot ${over ? 'over' : ''}` }, h('time', { datetime: `${day}T${s.time}` }, hour(s.time)),
-    h('a', { class: 'mini', href: `#edit/${p.id}`, 'aria-label': `Open ${p.topic}` }, slide(lookOf(p), 0, '')),
-    h('div', { class: 'about' }, h('h3', {}, h('a', { href: `#edit/${p.id}` }, p.topic)), h('p', {}, tag(p), flags(p), h('span', { class: 'state' }, over ? 'Posted' : s.needsOk ? 'Waiting for your ok' : 'Will go out by itself'))),
-    !over && h('div', { class: 'acts' }, s.needsOk && button('Approve', () => ask({ do: 'approve', day, ids: [p.id] }), { kind: 'main' }), button('Post now', () => postNow(p.id), { icon: 'send' }), moreFor(p)));
+// One time of the day on the timeline. next is the slot that goes out next.
+function slotRow(day, s, next) {
+  const reel = s.kind === 'reel', p = !reel && post(s.id), posted = s.state === 'posted', isLate = !reel && day === now().day && late().some(x => x.id === s.id), going = p && data.state.now.includes(p.id);
+  const [kind, label] = posted ? ['done', 'Posted'] : going ? ['next', 'Going out'] : s.needsOk && p ? ['ask', 'Needs your ok'] : isLate ? ['late', 'Late'] : s === next ? ['next', 'Next'] : ['', ''];
+  const readyReels = reel && !posted && data.reels.filter(r => stageOf(r) === 'ready').length;
+  return h('li', { class: kind }, h('time', { datetime: `${day}T${s.time}` }, hour(s.time)), h('span', { class: 'point', 'aria-hidden': 'true' }),
+    h('div', { class: 'about' }, h('h3', {}, h('a', { href: reel ? '#reels' : `#edit/${p.id}` }, reel ? (s.reel ? s.topic : 'Reel') : p.topic)),
+      h('p', {}, reel ? h('span', { class: 'state' }, posted ? 'Reel' : readyReels ? 'The Reel that has waited longest' : 'No Reel is ready yet. If none is by then, a post goes out.') : [tag(p), flags(p).slice(0, 1)])),
+    h('div', { class: 'acts' }, label && h('span', { class: `flag ${kind}` }, label), p && !posted && !going && moreFor(p, [s.needsOk && ['Approve', () => ask({ do: 'approve', day, ids: [p.id] })], ['Post now', () => postNow(p.id)]])));
+}
+
+// The big card: the one thing that matters most right now
+function hero(next, waiting, held) {
+  const going = data.state.now.map(post).filter(Boolean), overdue = late(), at = s => `${s.day === now().day ? 'today' : 'tomorrow'} at ${hour(s.time)}`;
+  const card = (kind, label, p, text, acts, title = p?.topic) => h('article', { class: 'hero' }, p ? h('a', { class: 'hero-pic', href: `#edit/${p.id}`, 'aria-label': `Open ${p.topic}` }, slide(lookOf(p), 0, '')) : h('div', { class: 'hero-pic dark', 'aria-hidden': 'true' }, icon('reels')),
+    h('div', { class: 'hero-text' }, h('p', {}, h('span', { class: `flag ${kind}` }, label)), h('h2', {}, p ? h('a', { href: `#edit/${p.id}` }, title) : title), text), acts && h('div', { class: 'acts' }, acts));
+  const say = t => h('p', { class: 'hint' }, t);
+  if (going.length) return card('next', going.length > 1 ? `Going out now, with ${going.length - 1} more` : 'Going out now', going[0], h('p', { class: 'hint progress' }, progress()));
+  if (overdue.length && !data.state.paused) { const p = post(overdue[0].id), more = overdue.length > 1;
+    return card('late', `Late since ${hour(overdue[0].time)}`, p, say(`${held ? 'It goes out by itself once Instagram\'s limit ends.' : 'It should still go out by itself. Post it now if you don\'t want to wait.'}${more ? ` ${many(overdue.length - 1, 'more post')} ${overdue.length > 2 ? 'are' : 'is'} late too.` : ''}`),
+      [more ? button(`Post all ${overdue.length}`, catchUp, { kind: 'main', icon: 'send' }) : button('Post now', () => postNow(p.id), { kind: 'main', icon: 'send' }), button('New time', () => chooseTime(p.id))]); }
+  if (waiting.length) { const w = waiting[0], p = post(w.id), more = waiting.length > 1;
+    return card('ask', more ? `${waiting.length} posts need your ok` : 'Needs your ok', p, say(`Planned for ${at(w)}. It stays here until you approve it.`),
+      [button(more ? `Approve all ${waiting.length}` : 'Approve', () => ask([...new Set(waiting.map(x => x.day))].map(day => ({ do: 'approve', day }))), { kind: 'main', icon: 'check' }), h('a', { class: 'btn', href: `#edit/${p.id}` }, 'Look at it')]); }
+  if (next?.kind === 'reel') { const ready = data.reels.some(r => stageOf(r) === 'ready');
+    return card('next', `Next, ${at(next)}`, null, say(data.state.paused ? 'It waits until you resume posting.' : ready ? 'The Reel that has waited longest goes out by itself.' : 'No Reel is ready yet. If none is by then, a post takes its place.'), [h('a', { class: 'btn', href: '#reels' }, 'See Reels'), h('a', { class: 'btn', href: '#library' }, 'See posts')], 'A Reel goes out next'); }
+  if (next) { const p = post(next.id); return card('next', `Next, ${at(next)}`, p, say(data.state.paused ? 'It waits until you resume posting.' : 'It goes out by itself.'), [button('Post now', () => postNow(p.id), { icon: 'send' }), button('New time', () => chooseTime(p.id))]); }
+  return h('div', { class: 'empty' }, h('p', {}, 'Nothing is lined up yet.'), freePosts().length ? h('a', { class: 'btn', href: '#library' }, 'Choose a post') : h('a', { class: 'btn main', href: '#create' }, 'Write a post'));
 }
 
 function activity(list) {
@@ -249,10 +271,10 @@ function scriptParts(r, open = false) {
     c?.claims.length > 0 && h('details', {}, h('summary', {}, `Sources for ${many(c.claims.length, 'claim')}`), h('ul', { class: 'claims' }, c.claims.map(k => h('li', {}, h('p', {}, h('span', { class: `flag ${VERDICTS[k.verdict]?.[0] ?? ''}` }, VERDICTS[k.verdict]?.[1] ?? k.verdict), ' ', k.claim), source(k)))))];
 }
 const reelTitle = r => h('h3', {}, clean(r.story.topic ?? r.story.title));
-const reelFlags = r => h('p', {}, r.story.best && h('span', { class: 'flag go' }, 'Best 2'), h('span', { class: `flag ${STAGES[stageOf(r)][0]}` }, goingOut(r.name) ? 'Going out now' : STAGES[stageOf(r)][1]), r.story.score > 0 && h('span', { class: 'state' }, `Score ${r.story.score} of 100`));
+const reelFlags = r => h('p', {}, !r.posted && h('span', { class: `flag ${STAGES[stageOf(r)][0]}` }, goingOut(r.name) ? 'Going out now' : STAGES[stageOf(r)][1]), r.story.score > 0 && h('span', { class: 'state' }, `Score ${r.story.score} of 100`));
 
 function scriptCard(r) {
-  return h('article', { class: 'reel-card' }, reelTitle(r), reelFlags(r), r.story.judged && h('p', { class: 'hint' }, r.story.judged), scriptParts(r),
+  return h('article', { class: 'reel-card' }, reelTitle(r), reelFlags(r), r.story.judged && h('details', {}, h('summary', {}, 'Why this score'), h('p', { class: 'hint' }, r.story.judged)), scriptParts(r),
     stageOf(r) === 'spare' && h('div', { class: 'acts' }, button('Make this one tonight', () => ask({ do: 'reel-use', name: r.name }), { icon: 'plus' })));
 }
 
@@ -272,9 +294,10 @@ function filmCard(r) {
   };
   const skip = async () => { if (await confirm('Skip this Reel?', `“${info.topic}” will not go out.`, 'Skip Reel')) ask({ do: 'reel-skip', name: r.name }); };
   const send = async () => { if (await confirm('Post this Reel now?', `It goes live on @${data.settings.instagram.username} in a few minutes. Posting outside the usual times can move Reels out of the centre column.`, 'Post now')) ask({ do: 'reel-post', name: r.name }); };
-  return h('article', { class: 'reel-card film' }, cover, h('div', {}, reelTitle(r), reelFlags(r), r.posted && h('p', { class: 'state' }, `Posted ${ago(r.posted.posted)}`), scriptParts(r),
+  return h('article', { class: 'reel-card film' }, cover, h('div', {}, reelTitle(r), reelFlags(r), r.posted && h('p', { class: 'state' }, `Posted ${ago(r.posted.posted)}`), scriptParts(r)),
     h('div', { class: 'acts' }, button('Watch', watch, { icon: 'play' }), ['held', 'ask'].includes(stage) && button('Approve', approve, { kind: 'main', icon: 'check' }), stage === 'ready' && !sending && button('Post now', send, { icon: 'send' }),
-      ['held', 'ask', 'ready'].includes(stage) && !sending && [button('Ask for a change', change), button('Skip', skip)], r.posted?.link && h('a', { class: 'btn', href: r.posted.link, target: '_blank', rel: 'noopener' }, 'See on Instagram'), r.posted?.youtube?.link && h('a', { class: 'btn', href: r.posted.youtube.link, target: '_blank', rel: 'noopener' }, 'See on YouTube'))));
+      ['held', 'ask', 'ready'].includes(stage) && !sending && menu(`More for ${info.topic}`, [['Ask for a change', change], ['Skip this Reel', skip, 'danger']]),
+      r.posted?.link && h('a', { class: 'btn', href: r.posted.link, target: '_blank', rel: 'noopener' }, 'Instagram', icon('out')), r.posted?.youtube?.link && h('a', { class: 'btn', href: r.posted.youtube.link, target: '_blank', rel: 'noopener' }, 'YouTube', icon('out'))));
 }
 
 // The website is its own project, so it is read on its own and only when a page needs it
@@ -296,20 +319,28 @@ const screens = {
   dashboard() { refreshWebsite(); return dashboard({ stats: data.stats, website: web, seriesName: id => data.settings.series.find(s => s.id === id)?.name, ago, many, redraw: render }); },
   site: site('site'), lessons: site('lessons'), topics: site('topics'),
   today() {
-    const t = now(), days = [t.day, addDays(t.day, 1)], next = days.flatMap(d => planned(d).map(p => ({ ...p, day: d }))).find(p => p.state === 'waiting' && !p.needsOk && (p.day > t.day || p.time >= t.time));
-    const waiting = days.flatMap(d => planned(d).filter(p => p.needsOk).map(p => ({ ...p, day: d }))), ready = freePosts().length;
-    const title = data.state.paused ? 'Posting is paused' : data.state.hold && `${data.state.hold.day} ${data.state.hold.time}` > `${t.day} ${t.time}` ? `Instagram is limiting us: posting waits until ${data.state.hold.day === t.day ? 'today' : 'tomorrow'} at ${hour(data.state.hold.time)}` : next ? `Next post ${next.day === t.day ? 'today' : 'tomorrow'} at ${hour(next.time)}` : waiting.length ? `${many(waiting.length, 'post')} waiting for your ok` : 'Nothing is lined up yet';
+    const t = now(), days = [t.day, addDays(t.day, 1)], listed = days.map(planned),
+      // A post sent by hand leaves the day's list, so it is added back from the posted ones
+      byHand = data.posted.filter(p => p.posted && !listed[0].some(s => s.id === p.id)).map(p => ({ id: p.id, state: 'posted', at: clock(new Date(p.posted), conf().timezone) })).filter(s => s.at.day === t.day).map(s => ({ ...s, time: s.at.time })),
+      plans = [[...listed[0], ...byHand].sort((a, b) => a.time.localeCompare(b.time)), listed[1]], lined = days.flatMap((d, i) => plans[i].map(s => ({ s, day: d })));
+    const found = lined.find(({ s, day }) => s.state === 'waiting' && !s.needsOk && !data.state.now.includes(s.id) && (day > t.day || s.time >= t.time)), next = found && { ...found.s, day: found.day };
+    const waiting = lined.filter(({ s }) => s.needsOk && s.kind !== 'reel').map(({ s, day }) => ({ ...s, day })), ready = freePosts().length, hold = data.state.hold, held = !!hold && `${hold.day} ${hold.time}` > `${t.day} ${t.time}`;
+    const perDay = conf().times.filter(x => !(conf().reel_times ?? []).includes(x)).length, lasts = perDay ? Math.floor(ready / perDay) : 0;
+    const timeline = i => h('ol', { class: 'timeline' }, plans[i].map(s => slotRow(days[i], s, found?.s)));
+    const news = data.state.activity.slice(0, allNews ? 12 : 3), off = d => !timesFor(data.state, d, conf()).length;
     return [
-      h('header', { class: 'head' }, h('div', {}, h('h1', {}, title), h('p', {}, `${many(ready, 'more post')} ready to use. ${many(data.postedCount, 'post')} published so far.`)),
-        waiting.length > 0 && button(waiting.length === 1 ? 'Approve it' : `Approve all ${waiting.length}`, () => ask(days.filter(d => waiting.some(w => w.day === d)).map(day => ({ do: 'approve', day }))), { kind: 'main', icon: 'check' }),
-        button(late().length ? `Catch up now (${late().length} late)` : 'Catch up now', catchUp, { icon: 'send', kind: late().length ? 'main' : '' })),
-      data.state.now.length > 0 && h('div', { class: 'banner' }, icon('send'), h('div', {}, h('p', {}, h('strong', {}, `Going out now: ${data.state.now.map(id => post(id)?.topic).filter(Boolean).join(', ')}`)), h('p', { class: 'progress' }, progress()))),
-      days.map(day => {
-        const list = planned(day), off = !timesFor(data.state, day, conf()).length;
-        return h('section', { class: 'day' }, h('h2', {}, dayName(day)), list.length ? h('ol', { class: 'line' }, list.map(s => slotRow(day, s)))
-          : h('div', { class: 'empty' }, h('p', {}, off ? 'This is a day off.' : day === t.day ? 'Nothing is planned for the rest of today.' : `Posts for tomorrow are chosen around ${hour(conf().preview_from)} today.`), freePosts().length > 0 && button('Choose a post yourself', () => go('library'))));
-      }),
-      data.state.activity.length > 0 && h('section', {}, h('h2', {}, 'What happened'), activity(data.state.activity.slice(0, 8))),
+      h('header', { class: 'head one-line' }, h('div', {}, h('h1', {}, 'Today'), h('p', {}, `${new Date(`${t.day}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}`)), button('Catch up now', catchUp, { icon: 'send' })),
+      data.state.paused ? h('div', { class: 'banner warn' }, icon('pause'), h('p', {}, h('strong', {}, 'Posting is paused. '), 'Nothing goes out by itself until you resume.'))
+        : held && h('div', { class: 'banner warn' }, icon('alert'), h('p', {}, `Instagram is limiting us, so posting waits until ${hold.day === t.day ? 'today' : 'tomorrow'} at ${hour(hold.time)}.`)),
+      h('div', { class: 'two-col' },
+        h('div', { class: 'stack' }, hero(next, waiting, held),
+          h('section', {}, h('h2', {}, 'Today\'s posts'), plans[0].length ? timeline(0) : h('p', { class: 'hint' }, off(t.day) ? 'This is a day off.' : 'Nothing is planned for the rest of today.')),
+          plans[1].length > 0 && h('section', {}, h('h2', {}, 'Tomorrow'), timeline(1))),
+        h('div', { class: 'stack' },
+          h('section', {}, h('h2', {}, 'Coming up'), h('div', { class: 'box' }, h('strong', {}, `${many(ready, 'post')} ready`),
+            h('p', { class: 'hint' }, ready ? `${lasts ? `Enough for about ${many(lasts, 'day')}. ` : ''}${plans[1].length ? 'Tomorrow is planned.' : off(days[1]) ? 'Tomorrow is a day off.' : `Tomorrow's are chosen around ${hour(conf().preview_from)} today.`}` : 'Write some more so nothing is missed.'),
+            h('a', { class: 'btn', href: ready ? '#calendar' : '#create' }, ready ? 'Choose them yourself' : 'Write posts'))),
+          news.length > 0 && h('section', {}, h('h2', {}, 'What happened'), h('p', { class: 'hint' }, `${many(data.postedCount, 'post')} published so far.`), activity(news), data.state.activity.length > 3 && button(allNews ? 'Show less' : 'Show more', () => { allNews = !allNews; render(); }, { kind: 'quiet' })))),
     ];
   },
 
@@ -318,6 +349,7 @@ const screens = {
     const box = h('textarea', { id: 'topics', rows: 4, value: draftTopics, placeholder: 'How UPI moves money\nStack vs heap', oninput: e => { draftTopics = e.target.value; update(); } });
     const kind = h('select', { id: 'kind' }, h('option', { value: '' }, 'Choose for me'), data.settings.series.map(s => h('option', { value: s.id }, s.name)));
     const level = h('select', { id: 'level' }, h('option', { value: '' }, 'Choose for me'), Object.entries(LEVELS).map(([v, n]) => h('option', { value: v }, n)));
+    const list = h('div', { class: 'results' }), ready = h('div', { class: 'ready-bar' }, h('p', { role: 'status' }), button('Write', () => start.click(), { kind: 'main', icon: 'create' }));
     const lines = () => draftTopics.split('\n').map(x => x.trim()).filter(Boolean), hint = h('p', { class: 'hint', role: 'status' });
     const start = button('Write posts', async () => {
       const topics = lines().map(title => ({ title, series: kind.value || ideas.find(i => i.title === title)?.series || seriesFor(title), level: level.value || ideas.find(i => i.title === title)?.level }));
@@ -328,35 +360,44 @@ const screens = {
       const l = lines(), again = l.filter(x => isRepeat(x, used)), long = l.some(x => x.length > 120 || x.length < 3);
       start.disabled = !l.length || l.length > room || long;
       start.querySelector('span').textContent = l.length > 1 ? `Write ${l.length} posts` : 'Write post';
+      ready.hidden = !l.length; ready.querySelector('p').textContent = l.length > room ? `Only ${room} more right now` : `${many(l.length, 'topic')} chosen`; ready.querySelector('button').disabled = start.disabled;
+      for (const b of list.querySelectorAll('[data-title]')) b.setAttribute('aria-pressed', String(l.includes(b.dataset.title)));
       hint.textContent = l.length > room ? `Only ${room} more can be written right now.` : long ? 'Each topic needs 3 to 120 characters.' : again.length ? `You already have something like "${again[0]}". You can still write it.` : 'One topic per line. Each takes about a minute or two, and nothing is posted until you say so.';
     };
     const ideas = Object.values(data.plan?.picks ?? {}).flat().filter(i => !isRepeat(i.title, [...used, ...jobs.map(j => j.title)])).sort((a, b) => b.score - a.score);
-    update();
+    const kinds = data.settings.series.filter(s => ideas.some(i => i.series === s.id)); if (!kinds.some(s => s.id === ideaKind)) ideaKind = '';
+    const toggle = i => { const l = lines(), has = l.includes(i.title); draftTopics = (has ? l.filter(x => x !== i.title) : [...l, i.title]).join('\n'); box.value = draftTopics; update(); };
+    const idea = i => h('li', { class: 'idea' }, h('div', { class: 'idea-top' }, tag(i), h('span', { class: 'state' }, LEVELS[i.level]), h('span', { class: 'score', title: 'Expected interest, out of 100' }, i.score)),
+      h('h3', {}, h('button', { type: 'button', 'data-title': i.title, 'aria-pressed': 'false', onclick: () => toggle(i) }, i.title)), h('p', { class: 'why' }, i.why));
+    const showIdeas = () => { list.replaceChildren(...longList(`ideas ${ideaKind}`, ideas.filter(i => !ideaKind || i.series === ideaKind).slice(0, 40), idea, { class: 'ideas' }, 6)); list.querySelector('.more')?.addEventListener('click', update); update(); };
+    showIdeas();
     return [
-      h('header', { class: 'head' }, h('div', {}, h('h1', {}, 'What should we explain?'))),
+      h('header', { class: 'head' }, h('div', {}, h('h1', {}, 'What should we explain?'), h('p', {}, 'Type your own topics, or tap an idea below.'))),
       h('div', { class: 'composer' }, h('div', { class: 'field' }, h('label', { for: 'topics' }, 'Your topics'), box), hint,
         h('div', { class: 'pair' }, h('div', { class: 'field' }, h('label', { for: 'kind' }, 'Series'), kind), h('div', { class: 'field' }, h('label', { for: 'level' }, 'Difficulty'), level)), start),
       jobs.length > 0 && h('section', {}, h('h2', {}, 'Being written'), h('ul', { class: 'jobs' }, jobs.map((j, i) => h('li', {}, h('span', { class: `dot ${i < 2 && run.writing && j.key ? 'live' : ''}` }),
         h('p', {}, j.kind === 'write' ? j.title : j.kind === 'revise' ? `Slide ${j.slide} of ${j.title}` : `Facts in ${j.title}`), h('span', { class: 'state' }, j.after && Date.parse(j.after) > Date.now() ? 'Will try again in about an hour' : i < 2 && run.writing && j.key ? 'Being written' : 'In line'))))),
-      h('section', {}, h('h2', {}, 'Ideas people are looking for'), ideas.length ? [h('p', { class: 'hint' }, `Found ${ago(data.plan.madeAt)} from tech news, searches in India and Wikipedia readers. The score is how well each should do.`),
-        h('ul', { class: 'ideas' }, ideas.slice(0, 24).map(i => h('li', {}, h('span', { class: 'score', title: 'Expected interest, out of 100' }, i.score), h('div', {}, h('h3', {}, i.title), h('p', {}, tag(i), h('span', { class: 'state' }, LEVELS[i.level])), h('p', { class: 'why' }, i.why)),
-          button('Use', e => { draftTopics = [...lines(), i.title].join('\n'); box.value = draftTopics; update(); e.currentTarget.disabled = true; toast('Added to your topics'); }, { icon: 'plus', disabled: lines().includes(i.title), 'aria-label': `Use ${i.title}` }))))]
+      h('section', {}, h('h2', {}, 'Ideas people are looking for'), ideas.length ? [h('p', { class: 'hint' }, `Found ${ago(data.plan.madeAt)} from tech news, searches in India and Wikipedia readers. Tap one to add it. The number is how well it should do, out of 100.`),
+        kinds.length > 1 && pills('Series', [['', 'All', ideas.length], ...kinds.map(s => [s.id, s.name, ideas.filter(i => i.series === s.id).length])], ideaKind, k => { ideaKind = k; showIdeas(); }), list, ready]
         : h('div', { class: 'empty' }, h('p', {}, 'No fresh ideas right now. New ones are found each evening.'))),
     ];
   },
 
   reels() {
-    const all = [...data.reels ?? []].sort((x, y) => (y.story.night ?? '').localeCompare(x.story.night ?? '') || (y.story.best ? 1 : 0) - (x.story.best ? 1 : 0) || (y.story.score ?? 0) - (x.story.score ?? 0)), on = (...stages) => all.filter(r => stages.includes(stageOf(r)));
-    const part = (title, hint, list, card, empty) => h('section', {}, h('h2', {}, title), h('p', { class: 'hint' }, hint), list.length ? h('div', { class: 'reel-list' }, list.map(card)) : h('div', { class: 'empty' }, h('p', {}, empty)));
-    const last = all.find(r => r.story.night)?.story.night, left = firstOks() - oks(), five = all.filter(r => r.story.night === last && last), older = on('spare').filter(r => r.story.night !== last);
-    const soon = [...on('ready')].sort((x, y) => (x.video.created ?? '').localeCompare(y.video.created ?? '')), posted = [...on('posted')].sort((x, y) => (y.posted.posted ?? '').localeCompare(x.posted.posted ?? ''));
+    const byNight = (x, y) => (y.story.night ?? '').localeCompare(x.story.night ?? '') || (y.story.score ?? 0) - (x.story.score ?? 0), on = (...stages) => (data.reels ?? []).filter(r => stages.includes(stageOf(r))).sort(byNight), left = firstOks() - oks();
+    const times = (conf().reel_times ?? []).map(hour).join(', ') || 'none set';
+    const tabs = {
+      needs: ['Needs you', on('held', 'ask'), filmCard, 'Watch it with the sound on, then approve it, ask for a change or skip it.', 'Nothing is waiting for you.'],
+      ready: ['Ready', on('ready').sort((x, y) => (x.video.created ?? '').localeCompare(y.video.created ?? '')), filmCard, `The oldest goes first, at the next Reel time (${times}).`, 'No Reel is ready. Until one is, a post takes its place.'],
+      making: ['Making', on('drawing', 'change', 'use', 'making'), scriptCard, 'New videos are made between 10 pm and 6 am.', 'Nothing is being made. New scripts are written every night from 10 pm.'],
+      spare: ['Spares', on('spare'), scriptCard, 'Good scripts that were not picked. They are removed after about 10 days.', 'There are no spare scripts.'],
+      posted: ['Posted', on('posted').sort((x, y) => (y.posted.posted ?? '').localeCompare(x.posted.posted ?? '')).slice(0, 20), filmCard, 'These are on Instagram, and the newer ones on YouTube too.', 'Reels appear here once they are posted.'],
+    };
+    const first = Object.keys(tabs).find(k => tabs[k][1].length) ?? 'needs', results = h('div', { class: 'results' });
+    const show = k => { const [, list, card, hint, empty] = tabs[k]; results.replaceChildren(...(list.length ? [h('p', { class: 'hint' }, hint), h('div', { class: 'reel-list' }, list.map(card))] : [h('div', { class: 'empty' }, h('p', {}, empty))])); };
+    show(reelTab || first);
     return [h('header', { class: 'head' }, h('div', {}, h('h1', {}, 'Reels'), h('p', {}, left > 0 ? `You have approved ${oks()} of the first ${firstOks()}. After that, Reels with a clean fact check go out by themselves.` : 'Reels with a clean fact check go out by themselves. Any with a problem wait here for you.'))),
-      part('Needs you', 'Watch it with the sound on, then approve it, ask for a change or skip it.', on('held', 'ask'), filmCard, 'Nothing is waiting for you.'),
-      part('Ready to go out', `The oldest goes first, at the next Reel time (${(conf().reel_times ?? []).map(hour).join(' and ') || 'none set'}).`, soon, filmCard, 'No Reel is ready. Until one is, a post takes its place.'),
-      on('drawing', 'change', 'use', 'making').length > 0 && part('Being made', 'New videos are made between 10 pm and 6 am.', on('drawing', 'change', 'use', 'making'), scriptCard, ''),
-      five.length > 0 && part(`Scripts from the night of ${new Date(`${last}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })}`, 'The best 2 become videos. The others are spares.', five, scriptCard, ''),
-      older.length > 0 && part('Earlier spares', 'They are removed after about 10 days, when trends have moved on.', older, scriptCard, ''),
-      posted.length > 0 && part('Posted', 'These are on Instagram, and the newer ones on YouTube too.', posted.slice(0, 20), filmCard, '')];
+      h('div', { class: 'list-page' }, pills('Which Reels', Object.entries(tabs).map(([k, [n, list]]) => [k, n, list.length]), reelTab || first, k => { reelTab = k; show(k); }, 'tabs'), results)];
   },
 
   calendar() {
@@ -364,61 +405,81 @@ const screens = {
     const drop = (day, time) => ({ ondragover: e => { e.preventDefault(); e.currentTarget.classList.add('target'); }, ondragleave: e => e.currentTarget.classList.remove('target'),
       ondrop: e => { e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.remove('target'); const id = e.dataTransfer.getData('text/plain'); if (!data.queue.some(p => p.id === id)) return; time ? ask({ do: 'schedule', id, day, time }) : chooseTime(id, day); } });
     const place = async (day, time) => {
-      const id = await dialog(`${dayName(day)}, ${hour(time)}`, close => h('div', {}, free.length ? h('div', { class: 'grid small' }, free.map(p => h('button', { type: 'button', class: 'cover pickable', onclick: () => close(p.id) }, slide(lookOf(p), 0, ''), h('span', { class: 'name' }, p.topic)))) : h('p', {}, 'No posts are ready to place. Write some in Create.')), { wide: true });
-      if (id) ask({ do: 'schedule', id, day, time });
+      const id = await dialog(time ? `${dayName(day)}, ${hour(time)}` : `Add a post: ${dayName(day)}`, close => h('div', {}, free.length ? h('div', { class: 'grid small' }, free.map(p => h('button', { type: 'button', class: 'cover pickable', onclick: () => close(p.id) }, slide(lookOf(p), 0, ''), h('span', { class: 'name' }, p.topic)))) : h('p', {}, 'No posts are ready to place. Write some in Create.')), { wide: true });
+      if (id) time ? ask({ do: 'schedule', id, day, time }) : chooseTime(id, day);
     };
     return [
-      h('header', { class: 'head' }, h('div', {}, h('h1', {}, `${new Date(`${first}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })} to ${new Date(`${days[6]}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' })}`), h('p', {}, 'Drag a post to a day, or choose an open time. Open times fill by themselves the evening before.')),
+      h('header', { class: 'head week-head' }, h('div', {}, h('h1', {}, `${new Date(`${first}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })} to ${new Date(`${days[6]}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}`), h('p', {}, 'Open times fill by themselves the evening before. ', h('span', { class: 'wide-only' }, 'Drag a post to a day, or choose an open time.'))),
         h('div', { class: 'tools' }, iconButton('Earlier week', 'left', () => { week--; render(); }, { disabled: week <= -3 }), week !== 0 && button('Back to today', () => { week = 0; render(); }), iconButton('Later week', 'right', () => { week++; render(); }, { disabled: week >= 7 }))),
-      h('div', { class: 'week' }, days.map(day => {
+      h('div', { class: 'daystrip', role: 'group', 'aria-label': 'Day' }, days.map((day, i) => { const count = planned(day).length; return h('button', { type: 'button', 'aria-pressed': String(i === dayAt), 'aria-label': `${dayName(day)}, ${many(count, 'post')}`, onclick: () => { dayAt = i; render(); } }, h('span', {}, DAYS[weekday(day)]), h('strong', {}, +day.slice(8)), h('i', { class: count ? 'has' : '' })); })),
+      h('div', { class: 'week' }, days.map((day, i) => {
         const past = day < now().day, list = planned(day), usual = past ? [] : timesFor(data.state, day, conf()), room = Math.max(0, usual.length - list.length);
         const open = data.state.days[day] && day === now().day ? [] : usual.filter(t => !(conf().reel_times ?? []).includes(t) && !list.some(p => p.time === t) && (day > now().day || t > now().time)).slice(0, room);
         const rows = [...list, ...open.map(time => ({ time, open: true }))].sort((a, b) => a.time.localeCompare(b.time));
-        return h('section', { class: `col ${past ? 'past' : ''} ${day === now().day ? 'now' : ''}`, ...(!past && drop(day)) }, h('h2', {}, `${DAYS[weekday(day)]} ${+day.slice(8)}`),
+        return h('section', { class: `col ${past ? 'past' : ''} ${day === now().day ? 'now' : ''} ${i === dayAt ? 'picked' : ''}`, ...(!past && drop(day)) }, h('h2', {}, h('span', { class: 'wide-only' }, `${DAYS[weekday(day)]} ${+day.slice(8)}`), h('span', { class: 'slim-only' }, dayName(day))),
           rows.map(r => (r.open ? h('button', { type: 'button', class: 'open', 'aria-label': `Choose a post for ${dayName(day)} at ${hour(r.time)}`, onclick: () => place(day, r.time), ...drop(day, r.time) }, hour(r.time), icon('plus'))
             : r.kind === 'reel' ? h('a', { class: `event reel-event ${r.state}`, href: '#reels' }, h('time', {}, hour(r.time)), h('span', {}, r.reel ? r.topic : 'Reel'))
             : h('a', { class: `event ${series(post(r.id).series).theme} ${r.state}`, href: `#edit/${r.id}`, draggable: r.state === 'waiting', ondragstart: e => e.dataTransfer.setData('text/plain', r.id) }, h('time', {}, hour(r.time)), h('span', {}, post(r.id).topic), r.state === 'posted' ? h('small', {}, 'Posted') : r.needsOk && h('small', {}, 'Needs your ok')))),
-          !rows.length && h('p', { class: 'hint' }, past ? 'No posts' : usual.length || data.state.days[day] ? 'All set' : 'Day off'));
+          !rows.length && h('p', { class: 'hint' }, past ? 'No posts' : usual.length || data.state.days[day] ? 'All set' : 'Day off'),
+          !past && free.length > 0 && button('Add a post', () => place(day), { icon: 'plus', kind: 'slim-only' }));
       })),
-      h('section', {}, h('h2', {}, 'Ready to place'), free.length ? h('div', { class: 'grid small' }, free.map(p => cover(p, h('div', { class: 'acts' }, button('Schedule', () => chooseTime(p.id)))))) : h('div', { class: 'empty' }, h('p', {}, 'Every finished post already has a time.'), button('Write more', () => go('create'), { icon: 'create' }))),
+      h('section', {}, h('h2', {}, 'Ready to place'), free.length ? longList('to place', free, p => h('li', {}, cover(p, h('div', { class: 'acts' }, button('Schedule', () => chooseTime(p.id))))), { class: 'grid small' }, matchMedia('(max-width: 760px)').matches ? 4 : 12) : h('div', { class: 'empty' }, h('p', {}, 'Every finished post already has a time.'), button('Write more', () => go('create'), { icon: 'create' }))),
     ];
   },
 
   library() {
-    const shelves = { queue: 'Waiting', posted: 'Posted', skipped: 'Skipped' }, results = h('div', {});
+    const shelves = { queue: 'Waiting', posted: 'Posted', skipped: 'Skipped' }, results = h('div', { class: 'results' }), here = data.settings.series.filter(s => data[shelf].some(p => p.series === s.id));
+    if (!here.some(s => s.id === only)) only = '';
+    const day = p => (shelf === 'posted' ? p.posted : p.id.match(/\d{4}-\d\d-\d\d/)?.[0]) ?? '', orders = { ...(shelf === 'queue' && { plan: 'Going out first' }), new: 'Newest first', old: 'Oldest first', name: 'A to Z' }, sort = orders[order] ? order : 'new';
+    const when = new Map(shelf === 'queue' ? data.queue.map(p => [p.id, slotOf(p.id)]) : []), key = p => { const s = when.get(p.id); return s ? `${s.day} ${s.time}` : '~'; };
+    const by = { plan: (a, b) => key(a).localeCompare(key(b)) || day(a).localeCompare(day(b)), new: (a, b) => day(b).localeCompare(day(a)), old: (a, b) => day(a).localeCompare(day(b)), name: (a, b) => a.topic.localeCompare(b.topic) };
+    const card = p => {
+      const slot = when.get(p.id), state = data.state.now.includes(p.id) ? 'Going out now' : shelf === 'queue' ? (slot ? `${dayName(slot.day)}, ${hour(slot.time)}` : 'No time set') : shelf === 'posted' ? `Posted ${ago(p.posted)}` : 'Skipped';
+      return h('li', { class: 'item' }, h('a', { class: 'item-pic', href: `#edit/${p.id}`, tabindex: -1, 'aria-hidden': 'true' }, slide(lookOf(p), 0, '')),
+        h('div', { class: 'item-text' }, h('h3', {}, h('a', { href: `#edit/${p.id}` }, p.topic)), h('p', {}, tag(p), flags(p).slice(0, 1)), h('p', { class: `state ${slot ? 'set' : ''}` }, state)),
+        shelf === 'queue' ? moreFor(p, [['Post now', () => postNow(p.id)]]) : menu(`More for ${p.topic}`, shelf === 'posted' ? [['Open', () => go(`edit/${p.id}`)], p.link && ['See on Instagram', () => window.open(p.link, '_blank', 'noopener')], p.images && ['Download pictures and caption', () => pictures(p)]] : [['Bring back', () => ask({ do: 'restore', id: p.id })], ['Open', () => go(`edit/${p.id}`)]]));
+    };
     const show = () => {
-      const words = search.toLowerCase(), list = data[shelf].filter(p => `${p.topic} ${series(p.series).name}`.toLowerCase().includes(words));
-      results.replaceChildren(list.length ? h('div', { class: 'grid' }, list.map(p => {
-        const slot = shelf === 'queue' && slotOf(p.id);
-        return cover(p, h('div', { class: 'acts' }, shelf === 'queue' ? [h('span', { class: 'state' }, slot ? `${dayName(slot.day)}, ${hour(slot.time)}` : 'No time set'), button('Post now', () => postNow(p.id), { icon: 'send', disabled: data.state.now.includes(p.id) }), moreFor(p)]
-          : shelf === 'posted' ? [h('span', { class: 'state' }, `Posted ${ago(p.posted)}`), p.link && h('a', { class: 'btn', href: p.link, target: '_blank', rel: 'noopener' }, 'See on Instagram'), p.images && button('Pictures', () => pictures(p))] : button('Bring back', () => ask({ do: 'restore', id: p.id }), { icon: 'undo' })));
-      })) : h('div', { class: 'empty' }, h('p', {}, search ? `Nothing matches "${search}".` : shelf === 'queue' ? 'No posts are waiting. Write some, and they will appear here.' : shelf === 'posted' ? 'Posts appear here once they are on Instagram.' : 'Posts you skip are kept here.'), !search && shelf === 'queue' && button('Write posts', () => go('create'), { icon: 'create', kind: 'main' })));
+      const words = search.toLowerCase(), list = data[shelf].filter(p => (!only || p.series === only) && `${p.topic} ${series(p.series).name}`.toLowerCase().includes(words)).sort(by[sort]);
+      results.replaceChildren(...(list.length ? longList(`library ${shelf} ${only}`, list, card, { class: 'items' }) : [h('div', { class: 'empty' }, h('p', {}, search ? `Nothing matches "${search}".` : shelf === 'queue' ? 'No posts are waiting. Write some, and they will appear here.' : shelf === 'posted' ? 'Posts appear here once they are on Instagram.' : 'Posts you skip are kept here.'), !search && shelf === 'queue' && button('Write posts', () => go('create'), { icon: 'create', kind: 'main' }))]));
     };
     show();
     return [
-      h('header', { class: 'head' }, h('h1', {}, 'Library'), h('input', { type: 'search', 'aria-label': 'Search posts', placeholder: 'Search posts', value: search, oninput: e => { search = e.target.value; show(); } })),
-      h('div', { class: 'tabs', role: 'group', 'aria-label': 'Which posts' }, Object.entries(shelves).map(([k, n]) => h('button', { type: 'button', 'aria-pressed': String(k === shelf), onclick: () => { shelf = k; render(); } }, `${n} `, h('span', {}, k === 'posted' ? data.postedCount : data[k].length)))),
-      results,
+      h('header', { class: 'head' }, h('h1', {}, 'Library'), h('div', { class: 'tools' }, h('input', { type: 'search', 'aria-label': 'Search posts', placeholder: 'Search posts', value: search, oninput: e => { search = e.target.value; show(); } }),
+        h('select', { 'aria-label': 'Order', onchange: e => { order = e.target.value; render(); } }, Object.entries(orders).map(([k, n]) => h('option', { value: k, ...(k === sort && { selected: true }) }, n))))),
+      h('div', { class: 'list-page' },
+        pills('Which posts', Object.entries(shelves).map(([k, n]) => [k, n, k === 'posted' ? data.postedCount : data[k].length]), shelf, k => { shelf = k; render(); }, 'tabs'),
+        here.length > 1 && pills('Series', [['', 'All'], ...here.map(s => [s.id, s.name, data[shelf].filter(p => p.series === s.id).length])], only, k => { only = k; show(); }),
+        shelf === 'posted' && data.postedCount > data.posted.length && h('p', { class: 'hint' }, `The newest ${data.posted.length} are shown.`), results),
     ];
   },
 
   settings() {
-    const c = conf();
-    form ??= { times: [...(needsOk(data.state, now().day, { ...c, approval: 'first_days' }) ? c.first_times : c.times)], off: [...(c.days_off ?? [])], approval: c.approval ?? 'first_days', hidden: data.settings.series.filter(s => s.off).map(s => s.id) };
+    if (!form || !unsaved()) form = freshForm();
     const f = form, spread = n => Array.from({ length: n }, (_, i) => HOURS[n === 1 ? 14 : Math.round(2 + (i * 12) / (n - 1))]);
     const set = n => { f.times = spread(n); render(); };
-    const choice = (v, title, text) => h('label', { class: 'choice' }, h('input', { type: 'radio', name: 'approval', value: v, checked: f.approval === v, onchange: () => { f.approval = v; } }), h('span', {}, h('strong', {}, title), text));
+    const save = button('Save', async () => { save.disabled = true; if (await ask({ do: 'settings', times: f.times, days_off: f.off, approval: f.approval, series_off: f.hidden })) { form = null; render(); } else touch(); }, { kind: 'main' });
+    const said = h('p', { role: 'status' }), savebar = h('div', { class: 'ready-bar' }, said, h('span', { class: 'acts' }, button('Undo', () => { form = null; render(); }), save));
+    const touch = () => { const wrong = f.off.length > 6 ? 'Keep at least one posting day' : f.hidden.length >= data.settings.series.length ? 'Keep at least one series on' : ''; savebar.hidden = !unsaved(); said.textContent = wrong || 'Not saved yet'; save.disabled = !!wrong; };
+    const choice = (v, title, text) => h('label', { class: 'choice' }, h('input', { type: 'radio', name: 'approval', value: v, checked: f.approval === v, onchange: () => { f.approval = v; touch(); } }), h('span', {}, h('strong', {}, title), text));
+    const flip = (list, x, on) => (on ? list.filter(y => y !== x) : [...list, x]);
+    touch();
     return [
-      h('header', { class: 'head' }, h('h1', {}, 'Settings'), button('Save settings', async () => { if (await ask({ do: 'settings', times: f.times, days_off: f.off, approval: f.approval, series_off: f.hidden })) { form = null; render(); } }, { kind: 'main' })),
-      h('section', { class: 'setting' }, h('h2', {}, 'Posts per day'), h('div', {}, h('div', { class: 'stepper' }, iconButton('One fewer', 'down', () => set(f.times.length - 1), { disabled: f.times.length <= 1 }), h('output', { 'aria-live': 'polite' }, f.times.length), iconButton('One more', 'up', () => set(f.times.length + 1), { disabled: f.times.length >= 10 })),
-        h('div', { class: 'times' }, f.times.map((t, i) => h('select', { 'aria-label': `Time of post ${i + 1}`, onchange: e => { f.times[i] = e.target.value; f.times.sort(); render(); } }, HOURS.filter(x => x === t || !f.times.includes(x)).map(x => h('option', { value: x, ...(x === t && { selected: true }) }, hour(x)))))),
-        h('p', { class: 'hint' }, 'India time. Changes apply to days that do not have a list yet.'),
-        h('p', { class: 'hint' }, 'The middle one of every three is a Reel, so Reels stay in the centre column of your profile.'),
-        f.times.length > 6 && h('div', { class: 'banner warn' }, icon('alert'), h('p', {}, 'More than 6 a day is a lot for a new account. Instagram may show your posts to fewer people or limit the account, and the free writing limits may run out.')))),
-      h('section', { class: 'setting' }, h('h2', {}, 'Posting days'), h('div', { class: 'chips' }, [1, 2, 3, 4, 5, 6, 0].map(d => h('label', {}, h('input', { type: 'checkbox', checked: !f.off.includes(d), onchange: e => { f.off = e.target.checked ? f.off.filter(x => x !== d) : [...f.off, d]; } }), h('span', {}, DAYS[d]))))),
-      h('section', { class: 'setting' }, h('h2', {}, 'Your ok'), h('div', {}, choice('first_days', 'Only in the first week', 'After that, posts go out by themselves.'), choice('always', 'Every day', 'Nothing goes out until you approve it.'), choice('never', 'Never', 'Posts go out without asking you.'))),
-      h('section', { class: 'setting' }, h('h2', {}, 'Series'), h('div', {}, data.settings.series.map(s => h('label', { class: 'choice' }, h('input', { type: 'checkbox', checked: !f.hidden.includes(s.id), onchange: e => { f.hidden = e.target.checked ? f.hidden.filter(x => x !== s.id) : [...f.hidden, s.id]; } }), h('span', {}, h('strong', {}, s.name), s.about))))),
-      h('section', { class: 'setting' }, h('h2', {}, 'This device'), h('div', {}, h('p', { class: 'hint' }, 'Your GitHub key is stored only in this browser. Sign out on shared computers.'), button('Sign out', () => { setKey(null); data = null; login(); }))),
+      h('header', { class: 'head' }, h('h1', {}, 'Settings')),
+      h('div', { class: 'two-col even' },
+        h('div', { class: 'stack' },
+          h('section', { class: 'card' }, h('h2', {}, 'Schedule'),
+            h('div', { class: 'line' }, h('h3', {}, 'Posts a day'), h('div', { class: 'stepper' }, iconButton('One fewer', 'down', () => set(f.times.length - 1), { disabled: f.times.length <= 1 }), h('output', { 'aria-live': 'polite' }, f.times.length), iconButton('One more', 'up', () => set(f.times.length + 1), { disabled: f.times.length >= 10 }))),
+            f.times.length > 6 && h('div', { class: 'banner warn' }, icon('alert'), h('p', {}, 'More than 6 a day is a lot for a new account. Instagram may show your posts to fewer people or limit the account, and the free writing limits may run out.')),
+            h('h3', {}, 'Times'), h('div', { class: 'times' }, f.times.map((t, i) => h('select', { 'aria-label': `Time of post ${i + 1}`, onchange: e => { f.times[i] = e.target.value; f.times.sort(); render(); } }, HOURS.filter(x => x === t || !f.times.includes(x)).map(x => h('option', { value: x, ...(x === t && { selected: true }) }, hour(x)))))),
+            h('p', { class: 'hint' }, 'India time. The middle one of every three is a Reel, so Reels stay in the centre column of your profile.'),
+            h('h3', {}, 'Days'), h('div', { class: 'chips' }, [1, 2, 3, 4, 5, 6, 0].map(d => h('label', {}, h('input', { type: 'checkbox', checked: !f.off.includes(d), onchange: e => { f.off = flip(f.off, d, e.target.checked); touch(); } }), h('span', {}, DAYS[d])))),
+            h('p', { class: 'hint' }, 'Changes apply to days that do not have a list yet.')),
+          h('section', { class: 'card' }, h('h2', {}, 'Approval'), h('p', { class: 'hint' }, 'Should posts wait for your ok?'), choice('first_days', 'Only in the first week', 'After that, posts go out by themselves.'), choice('always', 'Every day', 'Nothing goes out until you approve it.'), choice('never', 'Never', 'Posts go out without asking you.'))),
+        h('div', { class: 'stack' },
+          h('section', { class: 'card' }, h('h2', {}, 'Series'), h('p', { class: 'hint' }, 'New posts are written only for the ones that are on.'), h('div', { class: 'switches' }, data.settings.series.map(s => h('label', { class: 'switch' }, h('span', {}, h('strong', {}, s.name), h('small', {}, s.about)), h('input', { type: 'checkbox', role: 'switch', checked: !f.hidden.includes(s.id), onchange: e => { f.hidden = flip(f.hidden, s.id, e.target.checked); touch(); } }))))),
+          h('section', { class: 'card' }, h('h2', {}, 'This device'), h('p', { class: 'hint' }, 'Your GitHub key is stored only in this browser. Sign out on shared computers.'), button('Sign out', () => { setKey(null); data = null; login(); })))),
+      savebar,
     ];
   },
 };
@@ -431,40 +492,79 @@ function status() {
   const p = document.querySelector('.progress'); if (p) p.replaceChildren(...[progress()].flat());
 }
 
+const powerState = () => (run.off ? { off: true, text: 'Off on GitHub' } : data.state.paused ? { off: true, text: 'Posting is paused' } : { off: false, text: 'Posting is on' });
+async function togglePower() {
+  if (data.state.paused) ask({ do: 'resume' });
+  else if (await confirm('Pause posting?', 'Nothing will be written or posted by itself until you resume. "Post now" still works.', 'Pause')) ask({ do: 'pause' });
+}
+const power = (before = () => {}) => h('button', { type: 'button', class: `power ${powerState().off ? 'off' : ''}`, onclick: () => { before(); togglePower(); } }, h('i', {}), h('span', {}, powerState().text), h('span', {}, data.state.paused ? 'Resume' : 'Pause'));
+// Everything that does not fit in the phone's bottom bar
+const more = () => dialog('More', close => h('div', {}, power(() => close()), h('ul', { class: 'more-list' }, [['reels', 'Reels', (n => (n ? `${n} waiting for you` : 'Scripts and videos'))(data.reels.filter(r => ['held', 'ask'].includes(stageOf(r))).length)], ['dashboard', 'Dashboard', 'Likes and followers'], ['site', 'Website', 'Lessons and topics'], ['settings', 'Settings', 'Times and series']]
+  .map(([v, n, note]) => h('li', {}, h('a', { href: `#${v}`, onclick: () => close() }, icon(v), h('strong', {}, n), h('span', {}, note)))))), { sheet: true });
+
+// Settings being changed. They are kept while you look at another page, until you save or undo them.
+const formKey = f => JSON.stringify([f.times, [...f.off].sort(), f.approval, [...f.hidden].sort()]), unsaved = () => !!form && formKey(form) !== form.base;
+function freshForm() {
+  const c = conf(), f = { times: [...(needsOk(data.state, now().day, { ...c, approval: 'first_days' }) ? c.first_times : c.times)], off: [...(c.days_off ?? [])], approval: c.approval ?? 'first_days', hidden: data.settings.series.filter(s => s.off).map(s => s.id) };
+  return { ...f, base: formKey(f) };
+}
+
 function render() {
   stale = false;
-  const [view, id] = location.hash.slice(1).split('/'), name = VIEWS[view] ? view : view === 'edit' ? 'library' : 'dashboard', area = areaOf(name);
+  const [view, id] = location.hash.slice(1).split('/'), name = VIEWS[view] ? view : view === 'edit' ? 'library' : 'today';
   const e = view === 'edit' && post(id), waiting = e && data.queue.includes(e);
   const y = scrollY, body = e ? editor({ entry: e, lookOf: p => lookOf(e, p), link: e.link, locked: !waiting || !!e.container || data.state.now.includes(id), jobs: data.state.orders.filter(o => o.id === id), onBack: () => (history.length > 1 ? history.back() : go('library')),
     onPostNow: () => postNow(id), onSave: p => ask({ do: 'save', id, post: p }), onAsk: c => ask(c) }) : h('div', {}, screens[name]());
-  const p = data.state.paused;
-  app.replaceChildren(h('nav', { 'aria-label': 'Main' }, h('a', { class: 'brand', href: '#dashboard' }, h('img', { src: 'icon.png', alt: '', width: 36, height: 36 }), h('span', {}, 'Sketch Studio')),
-    h('div', { class: 'areas' }, Object.entries(AREAS).map(([k, [n, views]]) => h('a', { href: `#${Object.keys(views)[0]}`, 'aria-current': k === area ? 'true' : undefined }, n))),
-    Object.entries(AREAS).map(([k, [n, views]]) => h('div', { class: `group ${k === area ? 'on' : ''} ${k}` }, k !== 'dashboard' && h('p', {}, n), h('ul', { style: `--n:${Object.keys(views).length}` }, Object.entries(views).map(([v, label]) => h('li', {}, h('a', { href: `#${v}`, 'aria-current': v === name ? 'page' : undefined }, icon(v), h('span', {}, label))))))),
-    h('div', { class: `switch ${p || run.off ? 'stopped' : ''}` }, h('p', {}, run.off ? 'Switched off on GitHub' : p ? 'Paused' : 'Posting is on'), button(p ? 'Resume' : 'Pause', async () => { if (p || await confirm('Pause posting?', 'Nothing will be written or posted by itself until you resume. "Post now" still works.', 'Pause')) ask({ do: p ? 'resume' : 'pause' }); }, { icon: p ? 'play' : 'pause' }))),
-  h('main', { id: 'main', class: name }, bar, body));
+  const link = (v, label = VIEWS[v]) => h('a', { href: `#${v}`, 'aria-current': v === name ? 'page' : undefined }, icon(v), h('span', {}, label));
+  const brand = size => h('a', { class: 'brand', href: '#today' }, h('img', { src: 'icon.png', alt: '', width: size, height: size }), h('span', {}, 'Sketch Studio')), list = views => h('ul', {}, Object.keys(views).map(v => h('li', {}, link(v))));
+  const [posts, results, website, setup] = Object.values(AREAS);
+  app.classList.toggle('is-editing', !!e);
+  app.replaceChildren(
+    h('nav', { class: 'side', 'aria-label': 'Main' }, brand(36), list(posts[1]), [results, website].map(([title, views]) => h('div', {}, h('p', {}, title), list(views))), h('div', { class: 'foot' }, list(setup[1]), power())),
+    h('header', { class: 'top' }, brand(32), h('button', { type: 'button', class: `power ${powerState().off ? 'off' : ''}`, onclick: more }, h('i', {}), h('span', {}, powerState().text))),
+    h('main', { id: 'main', class: name }, bar, name in website[1] && h('nav', { class: 'subnav', 'aria-label': 'Website' }, Object.keys(website[1]).map(v => link(v))), body),
+    h('nav', { class: 'tabbar', 'aria-label': 'Main' }, TABS.map(v => link(v)), h('button', { type: 'button', 'aria-haspopup': 'dialog', 'aria-current': TABS.includes(name) ? undefined : 'true', onclick: more }, icon('more'), h('span', {}, 'More'))));
   document.title = `${e ? e.topic : VIEWS[name]} | Sketch Studio`;
   status(); scrollTo(0, y);
 }
 
 function login(problem) {
-  const box = h('input', { id: 'key', type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: 'github_pat_…' }), error = h('p', { class: 'error', role: 'alert' }, problem ?? '');
-  app.replaceChildren(h('main', { class: 'login' }, h('img', { src: 'icon.png', alt: '', width: 72, height: 72 }), h('h1', {}, 'Sketch Studio'), h('p', {}, 'Connect this browser to your posts. You do this once on each device.'),
-    h('ol', {}, h('li', {}, h('a', { class: 'btn main', href: keyLink, target: '_blank', rel: 'noopener' }, 'Make a key on GitHub', icon('out'))), h('li', {}, 'Under ', h('strong', {}, 'Repository access'), ', choose ', h('strong', {}, 'Only select repositories'), ' and pick ', h('strong', {}, REPO), ' and ', h('strong', {}, SITE_REPO), '.'), h('li', {}, 'Choose ', h('strong', {}, 'Generate token'), ', copy it and paste it here.')),
+  const error = h('p', { class: 'error', role: 'alert' }, problem ?? ''), connect = h('button', { type: 'submit', class: 'btn main', disabled: true }, 'Connect');
+  const box = h('input', { id: 'key', type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: 'github_pat_…', oninput: () => { connect.disabled = !box.value.trim(); } });
+  const paste = navigator.clipboard?.readText && button('Paste', async () => {
+    try { box.value = (await navigator.clipboard.readText()).trim(); error.textContent = box.value ? '' : 'Nothing is copied yet. Copy the key on GitHub first.'; } catch { error.textContent = 'The browser did not allow pasting. Press and hold in the box, then choose Paste.'; }
+    connect.disabled = !box.value; (box.value ? connect : box).focus();
+  });
+  const step = (title, ...kids) => h('li', {}, h('div', {}, h('h2', {}, title), ...kids));
+  app.replaceChildren(h('main', { class: 'login' }, h('header', {}, h('img', { src: 'icon.png', alt: '', width: 72, height: 72 }), h('h1', {}, 'Sketch Studio'), h('p', {}, 'Connect this browser to your posts. You do this once on each device.')),
     h('form', { onsubmit: async e => {
-      e.preventDefault(); const b = e.target.querySelector('button'); if (!box.value.trim()) return box.focus();
-      b.disabled = true; error.textContent = ''; setKey(box.value.trim());
-      try { await refresh(); render(); } catch (x) { setKey(null); error.textContent = x.message; b.disabled = false; }
-    } }, h('label', { for: 'key' }, 'Your key'), box, error, h('button', { type: 'submit', class: 'btn main' }, 'Connect')),
+      e.preventDefault(); if (!box.value.trim()) return box.focus();
+      connect.disabled = true; connect.textContent = 'Checking your key'; error.textContent = ''; setKey(box.value.trim());
+      try { await refresh(); render(); try { localStorage.setItem('studio-seen', '1'); } catch {} } catch (x) { setKey(null); error.textContent = x.message; connect.disabled = false; connect.textContent = 'Connect'; }
+    } }, h('ol', { class: 'steps' },
+      step('Open GitHub', h('p', {}, 'Most of the form is already filled in for you.'), h('a', { class: 'btn', href: keyLink, target: '_blank', rel: 'noopener' }, 'Make a key on GitHub', icon('out'))),
+      step('Choose your projects', h('p', {}, 'Under ', h('strong', {}, 'Repository access'), ', choose ', h('strong', {}, 'Only select repositories'), '. Pick ', h('strong', {}, REPO), ' and ', h('strong', {}, SITE_REPO), '. Then choose ', h('strong', {}, 'Generate token'), ' and copy it.')),
+      step('Paste the key here', h('label', { for: 'key', class: 'sr-only' }, 'Your key'), h('div', { class: 'paste' }, box, paste), error, connect))),
     h('p', { class: 'hint' }, `The key can read ${REPO} and ${SITE_REPO}, and start their automatic jobs. It can't change your code or see your Instagram login. It stays in this browser.`)));
 }
 
-addEventListener('hashchange', () => { if (data && getKey()) { form = null; render(); scrollTo(0, 0); } });
+addEventListener('hashchange', () => { if (data && getKey()) { render(); scrollTo(0, 0); } });
+// The opening screen is in index.html, so it shows before this file has even arrived. boot.js chooses bulb or outline.
+const opening = document.getElementById('load'), root = document.documentElement;
+const tell = (part, text) => { opening.style.setProperty('--done', part); opening.querySelector('p').textContent = text; };
+function troubled(title, text) {
+  root.classList.remove('returning'); root.classList.add('first'); opening.className = 'sad';
+  opening.querySelector('h1').textContent = title; opening.querySelector('p').textContent = text; opening.querySelector('button').hidden = false;
+}
+const opened = () => { clearTimeout(slow); try { localStorage.setItem('studio-seen', '1'); } catch {} opening.classList.add('lit', 'bye'); setTimeout(() => opening.remove(), 600); };
+opening.querySelector('button').addEventListener('click', () => location.reload());
+const slow = setTimeout(() => { if (getKey() && !data) { root.classList.remove('returning'); root.classList.add('first'); tell(.5, 'Still going. GitHub is slower than usual.'); opening.querySelector('button').hidden = false; } }, 12_000);
 (async () => {
-  if (!getKey()) login();
+  if (!getKey()) { opening.remove(); login(); }
   else {
-    try { await refresh(); render(); }
-    catch (e) { if (e instanceof KeyError) fail(e); else app.replaceChildren(h('main', { class: 'login' }, h('h1', {}, 'Can\'t open your posts'), h('p', {}, e.message), button('Try again', () => location.reload(), { kind: 'main' }))); }
+    tell(.15, 'Getting your posts');
+    try { await refresh(n => (n === 1 ? tell(.6, 'Getting what was published') : tell(.9, 'Drawing the page'))); render(); tell(1, 'Ready'); opened(); }
+    catch (e) { clearTimeout(slow); if (e instanceof KeyError) { opening.remove(); fail(e); } else troubled('Can\'t open your posts', `${e.message} Your posts are safe.`); }
   }
   setTimeout(watch, 8000);
 })();

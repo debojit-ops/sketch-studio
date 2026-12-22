@@ -1,5 +1,6 @@
 // Edit one post: slides on one side, plain text boxes on the other, redrawn while typing.
-import { h, button, iconButton, icon, menu, drawSlide, slide, showHtml, ready, confirm } from './ui.js';
+import { h, button, iconButton, icon, menu, dialog, drawSlide, ink, pills, slide, showHtml, ready, confirm } from './ui.js';
+import { toggleMark } from './marks.js';
 import { ICONS, LAYOUTS, validatePost } from './lib/post.js';
 
 const NAMES = { hook: 'Opening', quiz: 'Code puzzle', idea: 'Idea with drawings', flow: 'Steps', compare: 'Comparison table', cards: 'Tips', dos: 'Good and bad', code: 'Python code', say: 'Closing line' };
@@ -12,17 +13,21 @@ const BLANK = {
   dos: { title: 'When to use it', good_title: 'Good for', good: ['One use', 'Another use'], bad_title: 'Not for', bad: ['One case', 'Another case'] },
   code: { title: 'Try it', code: 'print("hello")', output: 'hello', text: 'What this shows.' },
 };
+const spot = { id: null, at: 0, tab: 'slide' }; // where you were, so saving does not jump back to the first slide
 const clone = x => structuredClone(x);
 const pretty = s => s.replace(/_/g, ' ');
 
 export function editor({ entry, lookOf, locked, jobs, onSave, onAsk, onPostNow, onBack, link }) {
   const key = `draft-${entry.id}`, original = JSON.stringify(entry.post);
   let saved; try { saved = JSON.parse(localStorage.getItem(key)); } catch { /* no draft */ }
-  let post = saved?.from === original ? saved.post : clone(entry.post), at = 0;
+  let post = saved?.from === original ? saved.post : clone(entry.post);
+  if (spot.id !== entry.id) Object.assign(spot, { id: entry.id, at: 0, tab: 'slide' });
+  let at = Math.min(spot.at, post.slides.length - 1);
   const past = [];
   let typing = 0;
 
   const big = h('div', { class: 'sheet big', role: 'img' }), strip = h('ol', { class: 'strip' }), form = h('div', { class: 'fields' }), issues = h('div', { class: 'issues', role: 'status' }), bar = h('div', { class: 'editbar' });
+  const where = h('p', { class: 'where' }), look = () => dialog(`Slide ${at + 1}`, () => h('div', {}, slide(lookOf(post), at)));
   const changed = () => JSON.stringify(post) !== original;
 
   function remember() { // one undo step per burst of typing
@@ -38,6 +43,7 @@ export function editor({ entry, lookOf, locked, jobs, onSave, onAsk, onPostNow, 
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(async () => {
       await ready;
+      spot.at = at; where.textContent = `Slide ${at + 1} of ${post.slides.length}`;
       const look = lookOf(post), now = drawSlide(look, at), words = validatePost(post, entry.series);
       showHtml(big, now.html);
       big.setAttribute('aria-label', `Slide ${at + 1} of ${post.slides.length}`);
@@ -66,7 +72,6 @@ export function editor({ entry, lookOf, locked, jobs, onSave, onAsk, onPostNow, 
       link && h('a', { class: 'btn', href: link, target: '_blank', rel: 'noopener' }, 'See on Instagram'),
       !link && button('Post now', () => onPostNow(), { icon: 'send', disabled: locked || changed(), title: changed() ? 'Save your changes first' : undefined }),
       menu('More for this post', [
-        !locked && ['Check the facts again', () => onAsk({ do: 'recheck', id: entry.id })],
         changed() && ['Throw away my changes', async () => { if (await confirm('Throw away your changes?', 'The post goes back to how it was last saved.', 'Throw away', 'danger')) { past.push(clone(post)); post = clone(entry.post); at = Math.min(at, post.slides.length - 1); store(); paint(); fields(); } }, 'danger'],
         ['Copy caption', () => navigator.clipboard.writeText(entry.caption)],
       ])].filter(Boolean));
@@ -74,19 +79,34 @@ export function editor({ entry, lookOf, locked, jobs, onSave, onAsk, onPostNow, 
 
   // ---- text boxes ----
   let n = 0;
-  function text(label, value, set, { max, long, mono } = {}) {
+  function text(label, value, set, { max, long, mono, marks } = {}) {
     const id = `f${++n}`, count = h('span', { class: 'count' });
     const size = v => { const used = v.replace(/==|\*\*/g, '').length; count.textContent = max ? `${used} of ${max}` : ''; count.classList.toggle('over', !!max && used > max); };
     const box = h(long ? 'textarea' : 'input', { id, value: value ?? '', disabled: locked, class: mono ? 'mono' : '', rows: long ? (mono ? 6 : 3) : undefined, spellcheck: mono ? 'false' : 'true',
       oninput: e => { const v = e.target.value; size(v); edit(() => set(v)); } });
     size(value ?? '');
-    return h('div', { class: 'field' }, h('label', { for: id }, label, count), box);
+    const mark = (name, sign, kind) => h('button', { type: 'button', class: `mark ${kind}`, 'aria-label': `${name} the chosen words`, onpointerdown: e => e.preventDefault(), onclick: () => {
+      const r = toggleMark(box.value, box.selectionStart, box.selectionEnd, sign);
+      if (r.text !== box.value) { box.value = r.text; size(r.text); typing = 0; edit(() => set(r.text)); typing = 0; }
+      box.focus(); box.setSelectionRange(r.from, r.to);
+    } }, name);
+    return h('div', { class: 'field' }, h('label', { for: id }, label, count), box, marks && !locked && h('div', { class: 'marks' }, mark('Highlight', '==', 'hl'), mark('Colour', '**', 'ac')));
   }
   function pick(label, value, options, set) {
     const id = `f${++n}`;
     return h('div', { class: 'field' }, h('label', { for: id }, label), h('select', { id, disabled: locked, onchange: e => edit(() => set(e.target.value)) }, options.map(([v, name]) => h('option', { value: v, ...(v === value && { selected: true }) }, name))));
   }
-  const drawing = (value, set) => pick('Drawing', value, ICONS.map(i => [i, pretty(i.replace('-', ' '))]), set);
+  const named = i => pretty(i.replace('-', ' '));
+  const drawing = (value, set) => {
+    const theme = lookOf(post).theme, id = `f${++n}`;
+    const show = v => [ink(v, theme), h('span', {}, named(v))];
+    const b = h('button', { type: 'button', id, class: 'pick-ink', disabled: locked, 'aria-label': `Drawing: ${named(value)}. Change it`, onclick: async () => {
+      const got = await dialog('Choose a drawing', close => h('div', { class: 'inks' }, ICONS.map(i => h('button', { type: 'button', 'aria-pressed': String(i === value), onclick: () => close(i) }, show(i)))), { wide: true });
+      if (got && got !== value) { value = got; b.replaceChildren(...show(got)); b.setAttribute('aria-label', `Drawing: ${named(got)}. Change it`); edit(() => set(got)); }
+      b.focus();
+    } }, show(value));
+    return h('div', { class: 'field' }, h('label', { for: id }, 'Drawing'), b);
+  };
 
   // A list with add and remove, kept inside the layout's limits
   function group(title, list, [lo, hi], blank, row) {
@@ -99,7 +119,7 @@ export function editor({ entry, lookOf, locked, jobs, onSave, onAsk, onPostNow, 
     const s = post.slides[at], L = LAYOUTS[s.layout], last = post.slides.length - 1, max = k => L.max[k], out = [];
     for (const k of ['title', 'text', 'a', 'b', 'code', 'output', 'quote', 'question', 'note']) {
       if (!L.need.includes(k) && !(k === 'note' && L.max.note)) continue;
-      out.push(text(LABELS[k], s[k], v => { if (v || L.need.includes(k)) s[k] = v; else delete s[k]; }, { max: max(k), long: ['text', 'quote', 'note', 'code', 'output'].includes(k), mono: ['code', 'output'].includes(k) }));
+      out.push(text(LABELS[k], s[k], v => { if (v || L.need.includes(k)) s[k] = v; else delete s[k]; }, { max: max(k), long: ['text', 'quote', 'note', 'code', 'output'].includes(k), mono: ['code', 'output'].includes(k), marks: ['title', 'text', 'quote', 'question', 'note'].includes(k) }));
     }
     const c = L.counts;
     if (c.icons) out.push(group('Drawings', s.icons, c.icons, { icon: 'bulb', label: '' }, x => [drawing(x.icon, v => { x.icon = v; }), text('Label', x.label, v => { x.label = v; }, { max: 24 })]));
@@ -113,21 +133,21 @@ export function editor({ entry, lookOf, locked, jobs, onSave, onAsk, onPostNow, 
     const middle = at > 0 && at < last, swap = d => edit(() => { [post.slides[at], post.slides[at + d]] = [post.slides[at + d], post.slides[at]]; at += d; }, { redraw: true });
     const ask = h('textarea', { id: 'ask', rows: 2, maxlength: 400, placeholder: 'For example: use a train ticket as the comparison' });
     const add = h('select', { id: 'add', 'aria-label': 'Kind of slide to add' }, Object.keys(BLANK).map(k => h('option', { value: k }, NAMES[k])));
-    const tabs = h('details', { class: 'caption' }, h('summary', {}, 'Caption, hashtags and description'),
-      text('Caption', post.caption, v => { post.caption = v; }, { max: 300, long: true }),
-      text('Hashtags', post.hashtags.join(' '), v => { post.hashtags = v.split(/[\s,#]+/).filter(Boolean); }),
-      text('Description for blind readers', post.alt_text, v => { post.alt_text = v; }, { long: true }));
-    if (form.querySelector('.caption')?.open) tabs.open = true;
-    form.replaceChildren(...[
-      h('div', { class: 'slide-head' }, h('h2', {}, `Slide ${at + 1}`), h('p', {}, NAMES[s.layout]),
+    const panes = {
+      slide: () => [h('div', { class: 'slide-head' }, h('h2', {}, `Slide ${at + 1}`), h('p', {}, NAMES[s.layout]),
         !locked && h('span', { class: 'tools' }, iconButton('Move slide earlier', 'left', () => swap(-1), { disabled: !middle || at === 1 }), iconButton('Move slide later', 'right', () => swap(1), { disabled: !middle || at === last - 1 }),
-          iconButton('Remove slide', 'bin', () => edit(() => { post.slides.splice(at, 1); }, { redraw: true }), { disabled: !middle || post.slides.length <= 5 }))),
-      h('p', { class: 'hint' }, 'Put ==two equals signs== around words to highlight them, or **two stars** to colour them.'), ...out,
-      !locked && post.slides.length < 7 && h('div', { class: 'inline' }, h('label', { for: 'add' }, 'Add a slide after this one'), add, button('Add slide', () => edit(() => { const to = Math.min(at + 1, last); post.slides.splice(to, 0, { layout: add.value, ...clone(BLANK[add.value]) }); at = to; }, { redraw: true }), { icon: 'plus' })),
-      !locked && h('div', { class: 'ask' }, h('label', { for: 'ask' }, 'Or tell the AI what to change on this slide'), ask,
-        button('Rewrite this slide', () => { if (ask.value.trim().length < 3) return ask.focus(); onAsk({ do: 'revise', id: entry.id, slide: at + 1, say: ask.value.trim() }); ask.value = ''; }, { disabled: changed(), title: changed() ? 'Save your changes first' : undefined })),
-      tabs,
-    ].filter(Boolean));
+          iconButton('Remove slide', 'bin', () => edit(() => { post.slides.splice(at, 1); }, { redraw: true }), { disabled: !middle || post.slides.length <= 5 }))), ...out,
+      !locked && post.slides.length < 7 && h('div', { class: 'inline' }, h('label', { for: 'add' }, 'Add a slide after this one'), add, button('Add slide', () => edit(() => { const to = Math.min(at + 1, last); post.slides.splice(to, 0, { layout: add.value, ...clone(BLANK[add.value]) }); at = to; }, { redraw: true }), { icon: 'plus' }))],
+      caption: () => [text('Caption', post.caption, v => { post.caption = v; }, { max: 300, long: true }),
+        text('Hashtags', post.hashtags.join(' '), v => { post.hashtags = v.split(/[\s,#]+/).filter(Boolean); }),
+        text('Description for blind readers', post.alt_text, v => { post.alt_text = v; }, { long: true })],
+      ai: () => [changed() && h('div', { class: 'banner' }, icon('alert'), h('p', {}, 'Save your changes first. The AI works on the saved post.')),
+        h('div', { class: 'ask' }, h('label', { for: 'ask' }, `What should change on slide ${at + 1}?`), ask,
+          button('Rewrite this slide', () => { if (ask.value.trim().length < 3) return ask.focus(); onAsk({ do: 'revise', id: entry.id, slide: at + 1, say: ask.value.trim() }); ask.value = ''; }, { disabled: changed() })),
+        h('div', { class: 'ask' }, h('strong', {}, 'Check the facts again'), h('p', { class: 'hint' }, 'A different AI looks up every claim in this post. Do this after you change a fact.'), button('Check the facts', () => onAsk({ do: 'recheck', id: entry.id }), { disabled: changed() }))],
+    };
+    if (locked && spot.tab === 'ai') spot.tab = 'slide';
+    form.replaceChildren(...panes[spot.tab]().filter(Boolean));
   }
 
   const notes = [
@@ -140,5 +160,6 @@ export function editor({ entry, lookOf, locked, jobs, onSave, onAsk, onPostNow, 
   return h('section', { class: 'editor' },
     h('header', { class: 'edit-head' }, iconButton('Back', 'left', onBack), h('h1', {}, entry.topic), bar),
     notes.length > 0 && h('div', { class: 'banner warn' }, icon('alert'), h('div', {}, notes.map(x => h('p', {}, x)))),
-    h('div', { class: 'edit-grid' }, h('div', { class: 'stage' }, big, strip, issues), form));
+    h('div', { class: 'edit-grid' }, h('div', { class: 'stage' }, h('button', { type: 'button', class: 'zoom', 'aria-label': 'See this slide larger', onclick: look }, big), h('div', { class: 'reelside' }, where, strip)),
+      h('div', { class: 'panel' }, issues, pills('What to edit', [['slide', 'Slide'], ['caption', 'Caption'], ...(locked ? [] : [['ai', 'Ask the AI']])], spot.tab, t => { spot.tab = t; fields(); }, 'tabs'), form)));
 }
