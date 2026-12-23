@@ -4,7 +4,7 @@ import { editor } from './editor.js';
 import { addDays, clock, seriesFor, timesFor, needsOk, weekday } from './lib/schedule.js';
 import { isRepeat } from './lib/topics.js';
 import { predict } from './predict.js';
-import { dashboard } from './dashboard.js';
+import { THEMES, dashboard } from './dashboard.js';
 import { websiteScreens } from './website.js';
 
 const app = document.getElementById('app');
@@ -272,9 +272,9 @@ function scriptParts(r, open = false) {
 }
 const reelTitle = r => h('h3', {}, clean(r.story.topic ?? r.story.title));
 // Extra Reels for the Library: only the owner's tap posts them
-const inLibrary = r => !!r.story.library, NEWS_KINDS = { launch: 'New launch', hiring: 'Hiring boom', fact: 'Did you know', career: 'Career' }, OLD_NEWS = 5;
-const oldNews = r => ['launch', 'hiring'].includes(r.story.kind) && r.story.night < addDays(now().day, -OLD_NEWS);
-const reelFlags = r => h('p', {}, inLibrary(r) && h('span', { class: 'flag' }, NEWS_KINDS[r.story.kind] ?? 'Reel'), inLibrary(r) && !r.posted && oldNews(r) && h('span', { class: 'flag bad' }, 'Old news'), !r.posted && h('span', { class: `flag ${STAGES[stageOf(r)][0]}` }, goingOut(r.name) ? 'Going out now' : STAGES[stageOf(r)][1]), r.story.score > 0 && h('span', { class: 'state' }, `Score ${r.story.score} of 100`));
+const inLibrary = r => !!r.story.library, OLD_NEWS = 5;
+const oldNews = r => r.story.dated && r.story.night < addDays(now().day, -OLD_NEWS);
+const reelFlags = r => h('p', {}, inLibrary(r) && h('span', { class: 'flag' }, THEMES[r.story.kind] ?? 'Reel'), inLibrary(r) && !r.posted && oldNews(r) && h('span', { class: 'flag bad' }, 'Old news'), !r.posted && h('span', { class: `flag ${STAGES[stageOf(r)][0]}` }, goingOut(r.name) ? 'Going out now' : STAGES[stageOf(r)][1]), r.story.score > 0 && h('span', { class: 'state' }, `Score ${r.story.score} of 100`));
 
 function scriptCard(r) {
   return h('article', { class: 'reel-card' }, reelTitle(r), reelFlags(r), r.story.judged && h('details', {}, h('summary', {}, 'Why this score'), h('p', { class: 'hint' }, r.story.judged)), scriptParts(r),
@@ -435,7 +435,7 @@ const screens = {
     const shelves = { queue: 'Waiting', reels: 'Reels to post', posted: 'Posted', skipped: 'Skipped' }, extra = (data.reels ?? []).filter(r => inLibrary(r) && !r.posted && r.video), counts = k => (k === 'reels' ? extra.length : k === 'posted' ? data.postedCount : data[k].length);
     const tabs = () => pills('Which posts', Object.entries(shelves).map(([k, n]) => [k, n, counts(k)]), shelf, k => { shelf = k; only = ''; render(); }, 'tabs');
     if (shelf === 'reels') {
-      const list = extra.filter(r => !only || r.story.kind === only).sort((x, y) => (stageOf(x) === 'drawing') - (stageOf(y) === 'drawing') || (y.video.created ?? '').localeCompare(x.video.created ?? '')), kinds = Object.entries(NEWS_KINDS).map(([k, n]) => [k, n, extra.filter(r => r.story.kind === k).length]).filter(x => x[2]);
+      const list = extra.filter(r => !only || r.story.kind === only).sort((x, y) => (stageOf(x) === 'drawing') - (stageOf(y) === 'drawing') || (y.video.created ?? '').localeCompare(x.video.created ?? '')), kinds = Object.entries(THEMES).map(([k, n]) => [k, n, extra.filter(r => r.story.kind === k).length]).filter(x => x[2]);
       return [h('header', { class: 'head' }, h('div', {}, h('h1', {}, 'Library'), h('p', {}, `Extra Reels that wait for you. None goes out by itself. Up to ${data.settings.reels?.library_per_day ?? 0} new ones are made each night.`))),
         h('div', { class: 'list-page' }, tabs(), kinds.length > 1 && pills('Kind of Reel', [['', 'All', extra.length], ...kinds], only, k => { only = k; render(); }),
           h('div', { class: 'results' }, list.length ? [h('p', { class: 'hint' }, 'Newest first. Watch it, then tap Post now. Leave a while between two, so Instagram does not see a burst.'), h('div', { class: 'reel-list' }, list.map(filmCard))] : h('div', { class: 'empty' }, h('p', {}, 'No extra Reels yet. New ones are made after 10 pm.'))))];
