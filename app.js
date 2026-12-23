@@ -215,7 +215,7 @@ function cover(p, foot) {
 function slotRow(day, s, next) {
   const reel = s.kind === 'reel', p = !reel && post(s.id), posted = s.state === 'posted', isLate = !reel && day === now().day && late().some(x => x.id === s.id), going = p && data.state.now.includes(p.id);
   const [kind, label] = posted ? ['done', 'Posted'] : going ? ['next', 'Going out'] : s.needsOk && p ? ['ask', 'Needs your ok'] : isLate ? ['late', 'Late'] : s === next ? ['next', 'Next'] : ['', ''];
-  const readyReels = reel && !posted && data.reels.filter(r => stageOf(r) === 'ready').length;
+  const readyReels = reel && !posted && data.reels.filter(r => !inLibrary(r) && stageOf(r) === 'ready').length;
   return h('li', { class: kind }, h('time', { datetime: `${day}T${s.time}` }, hour(s.time)), h('span', { class: 'point', 'aria-hidden': 'true' }),
     h('div', { class: 'about' }, h('h3', {}, h('a', { href: reel ? '#reels' : `#edit/${p.id}` }, reel ? (s.reel ? s.topic : 'Reel') : p.topic)),
       h('p', {}, reel ? h('span', { class: 'state' }, posted ? 'Reel' : readyReels ? 'The Reel that has waited longest' : 'No Reel is ready yet. If none is by then, a post goes out.') : [tag(p), flags(p).slice(0, 1)])),
@@ -235,7 +235,7 @@ function hero(next, waiting, held) {
   if (waiting.length) { const w = waiting[0], p = post(w.id), more = waiting.length > 1;
     return card('ask', more ? `${waiting.length} posts need your ok` : 'Needs your ok', p, say(`Planned for ${at(w)}. It stays here until you approve it.`),
       [button(more ? `Approve all ${waiting.length}` : 'Approve', () => ask([...new Set(waiting.map(x => x.day))].map(day => ({ do: 'approve', day }))), { kind: 'main', icon: 'check' }), h('a', { class: 'btn', href: `#edit/${p.id}` }, 'Look at it')]); }
-  if (next?.kind === 'reel') { const ready = data.reels.some(r => stageOf(r) === 'ready');
+  if (next?.kind === 'reel') { const ready = data.reels.some(r => !inLibrary(r) && stageOf(r) === 'ready');
     return card('next', `Next, ${at(next)}`, null, say(data.state.paused ? 'It waits until you resume posting.' : ready ? 'The Reel that has waited longest goes out by itself.' : 'No Reel is ready yet. If none is by then, a post takes its place.'), [h('a', { class: 'btn', href: '#reels' }, 'See Reels'), h('a', { class: 'btn', href: '#library' }, 'See posts')], 'A Reel goes out next'); }
   if (next) { const p = post(next.id); return card('next', `Next, ${at(next)}`, p, say(data.state.paused ? 'It waits until you resume posting.' : 'It goes out by itself.'), [button('Post now', () => postNow(p.id), { icon: 'send' }), button('New time', () => chooseTime(p.id))]); }
   return h('div', { class: 'empty' }, h('p', {}, 'Nothing is lined up yet.'), freePosts().length ? h('a', { class: 'btn', href: '#library' }, 'Choose a post') : h('a', { class: 'btn main', href: '#create' }, 'Write a post'));
@@ -264,14 +264,17 @@ const reelFile = (r, f, type) => { const url = (r.posted ?? r.video)?.files?.[f]
 // The words, what is wrong with them, and where each claim comes from
 function scriptParts(r, open = false) {
   const c = r.check, source = k => k.url && /^https:/.test(k.url) && h('p', { class: 'hint' }, k.quote && `“${k.quote}” `, h('a', { href: k.url, target: '_blank', rel: 'noopener' }, new URL(k.url).hostname.replace('www.', '')));
-  return [c?.change && h('p', { class: 'hint' }, `You asked: ${c.change}`),
+  return [r.story.promise && h('p', { class: 'hint' }, `What viewers get: ${r.story.promise}`), c?.change && h('p', { class: 'hint' }, `You asked: ${c.change}`),
     c?.open.length > 0 && !r.posted && h('div', { class: 'banner warn' }, icon('alert'), h('div', {}, h('p', {}, h('strong', {}, `The fact check found ${many(c.open.length, 'problem')}`)), h('ul', { class: 'problems' }, c.open.map(o => h('li', {}, o.problem))))),
     r.video?.hold && h('div', { class: 'banner warn' }, icon('alert'), h('p', {}, `Check the video: ${r.video.hold}`)),
     h('details', { open }, h('summary', {}, 'Script'), h('div', { class: 'script' }, r.story.scenes.map(s => h('p', {}, s.say)))),
     c?.claims.length > 0 && h('details', {}, h('summary', {}, `Sources for ${many(c.claims.length, 'claim')}`), h('ul', { class: 'claims' }, c.claims.map(k => h('li', {}, h('p', {}, h('span', { class: `flag ${VERDICTS[k.verdict]?.[0] ?? ''}` }, VERDICTS[k.verdict]?.[1] ?? k.verdict), ' ', k.claim), source(k)))))];
 }
 const reelTitle = r => h('h3', {}, clean(r.story.topic ?? r.story.title));
-const reelFlags = r => h('p', {}, !r.posted && h('span', { class: `flag ${STAGES[stageOf(r)][0]}` }, goingOut(r.name) ? 'Going out now' : STAGES[stageOf(r)][1]), r.story.score > 0 && h('span', { class: 'state' }, `Score ${r.story.score} of 100`));
+// Extra Reels for the Library: only the owner's tap posts them
+const inLibrary = r => !!r.story.library, NEWS_KINDS = { launch: 'New launch', hiring: 'Hiring boom', fact: 'Did you know', career: 'Career' }, OLD_NEWS = 5;
+const oldNews = r => ['launch', 'hiring'].includes(r.story.kind) && r.story.night < addDays(now().day, -OLD_NEWS);
+const reelFlags = r => h('p', {}, inLibrary(r) && h('span', { class: 'flag' }, NEWS_KINDS[r.story.kind] ?? 'Reel'), inLibrary(r) && !r.posted && oldNews(r) && h('span', { class: 'flag bad' }, 'Old news'), !r.posted && h('span', { class: `flag ${STAGES[stageOf(r)][0]}` }, goingOut(r.name) ? 'Going out now' : STAGES[stageOf(r)][1]), r.story.score > 0 && h('span', { class: 'state' }, `Score ${r.story.score} of 100`));
 
 function scriptCard(r) {
   return h('article', { class: 'reel-card' }, reelTitle(r), reelFlags(r), r.story.judged && h('details', {}, h('summary', {}, 'Why this score'), h('p', { class: 'hint' }, r.story.judged)), scriptParts(r),
@@ -294,8 +297,9 @@ function filmCard(r) {
   };
   const skip = async () => { if (await confirm('Skip this Reel?', `“${info.topic}” will not go out.`, 'Skip Reel')) ask({ do: 'reel-skip', name: r.name }); };
   const send = async () => { if (await confirm('Post this Reel now?', `It goes live on @${data.settings.instagram.username} in a few minutes. Posting outside the usual times can move Reels out of the centre column.`, 'Post now')) ask({ do: 'reel-post', name: r.name }); };
+  const sendHeld = async () => { const n = r.check.open.length, why = [n && `The fact check found ${many(n, 'problem')}, listed on the card.`, r.video.hold && `Check the video: ${r.video.hold}.`].filter(Boolean).join(' '); if (await confirm('Post it as it is?', `${why} It goes live on @${data.settings.instagram.username} in a few minutes.`, 'Post anyway')) ask([{ do: 'reel-approve', name: r.name }, { do: 'reel-post', name: r.name }]); };
   return h('article', { class: 'reel-card film' }, cover, h('div', {}, reelTitle(r), reelFlags(r), r.posted && h('p', { class: 'state' }, `Posted ${ago(r.posted.posted)}`), scriptParts(r)),
-    h('div', { class: 'acts' }, button('Watch', watch, { icon: 'play' }), ['held', 'ask'].includes(stage) && button('Approve', approve, { kind: 'main', icon: 'check' }), stage === 'ready' && !sending && button('Post now', send, { icon: 'send' }),
+    h('div', { class: 'acts' }, button('Watch', watch, { icon: 'play' }), inLibrary(r) && ['held', 'ask'].includes(stage) && !sending && button('Post now', sendHeld, { icon: 'send' }), !inLibrary(r) && ['held', 'ask'].includes(stage) && button('Approve', approve, { kind: 'main', icon: 'check' }), stage === 'ready' && !sending && button('Post now', send, { icon: 'send', ...(inLibrary(r) && { kind: 'main' }) }),
       ['held', 'ask', 'ready'].includes(stage) && !sending && menu(`More for ${info.topic}`, [['Ask for a change', change], ['Skip this Reel', skip, 'danger']]),
       r.posted?.link && h('a', { class: 'btn', href: r.posted.link, target: '_blank', rel: 'noopener' }, 'Instagram', icon('out')), r.posted?.youtube?.link && h('a', { class: 'btn', href: r.posted.youtube.link, target: '_blank', rel: 'noopener' }, 'YouTube', icon('out'))));
 }
@@ -384,7 +388,7 @@ const screens = {
   },
 
   reels() {
-    const byNight = (x, y) => (y.story.night ?? '').localeCompare(x.story.night ?? '') || (y.story.score ?? 0) - (x.story.score ?? 0), on = (...stages) => (data.reels ?? []).filter(r => stages.includes(stageOf(r))).sort(byNight), left = firstOks() - oks();
+    const byNight = (x, y) => (y.story.night ?? '').localeCompare(x.story.night ?? '') || (y.story.score ?? 0) - (x.story.score ?? 0), on = (...stages) => (data.reels ?? []).filter(r => (r.posted || !inLibrary(r)) && stages.includes(stageOf(r))).sort(byNight), left = firstOks() - oks();
     const times = (conf().reel_times ?? []).map(hour).join(', ') || 'none set';
     const tabs = {
       needs: ['Needs you', on('held', 'ask'), filmCard, 'Watch it with the sound on, then approve it, ask for a change or skip it.', 'Nothing is waiting for you.'],
@@ -428,7 +432,15 @@ const screens = {
   },
 
   library() {
-    const shelves = { queue: 'Waiting', posted: 'Posted', skipped: 'Skipped' }, results = h('div', { class: 'results' }), here = data.settings.series.filter(s => data[shelf].some(p => p.series === s.id));
+    const shelves = { queue: 'Waiting', reels: 'Reels to post', posted: 'Posted', skipped: 'Skipped' }, extra = (data.reels ?? []).filter(r => inLibrary(r) && !r.posted && r.video), counts = k => (k === 'reels' ? extra.length : k === 'posted' ? data.postedCount : data[k].length);
+    const tabs = () => pills('Which posts', Object.entries(shelves).map(([k, n]) => [k, n, counts(k)]), shelf, k => { shelf = k; only = ''; render(); }, 'tabs');
+    if (shelf === 'reels') {
+      const list = extra.filter(r => !only || r.story.kind === only).sort((x, y) => (stageOf(x) === 'drawing') - (stageOf(y) === 'drawing') || (y.video.created ?? '').localeCompare(x.video.created ?? '')), kinds = Object.entries(NEWS_KINDS).map(([k, n]) => [k, n, extra.filter(r => r.story.kind === k).length]).filter(x => x[2]);
+      return [h('header', { class: 'head' }, h('div', {}, h('h1', {}, 'Library'), h('p', {}, `Extra Reels that wait for you. None goes out by itself. Up to ${data.settings.reels?.library_per_day ?? 0} new ones are made each night.`))),
+        h('div', { class: 'list-page' }, tabs(), kinds.length > 1 && pills('Kind of Reel', [['', 'All', extra.length], ...kinds], only, k => { only = k; render(); }),
+          h('div', { class: 'results' }, list.length ? [h('p', { class: 'hint' }, 'Newest first. Watch it, then tap Post now. Leave a while between two, so Instagram does not see a burst.'), h('div', { class: 'reel-list' }, list.map(filmCard))] : h('div', { class: 'empty' }, h('p', {}, 'No extra Reels yet. New ones are made after 10 pm.'))))];
+    }
+    const results = h('div', { class: 'results' }), here = data.settings.series.filter(s => data[shelf].some(p => p.series === s.id));
     if (!here.some(s => s.id === only)) only = '';
     const day = p => (shelf === 'posted' ? p.posted : p.id.match(/\d{4}-\d\d-\d\d/)?.[0]) ?? '', orders = { ...(shelf === 'queue' && { plan: 'Going out first' }), new: 'Newest first', old: 'Oldest first', name: 'A to Z' }, sort = orders[order] ? order : 'new';
     const when = new Map(shelf === 'queue' ? data.queue.map(p => [p.id, slotOf(p.id)]) : []), key = p => { const s = when.get(p.id); return s ? `${s.day} ${s.time}` : '~'; };
@@ -448,7 +460,7 @@ const screens = {
       h('header', { class: 'head' }, h('h1', {}, 'Library'), h('div', { class: 'tools' }, h('input', { type: 'search', 'aria-label': 'Search posts', placeholder: 'Search posts', value: search, oninput: e => { search = e.target.value; show(); } }),
         h('select', { 'aria-label': 'Order', onchange: e => { order = e.target.value; render(); } }, Object.entries(orders).map(([k, n]) => h('option', { value: k, ...(k === sort && { selected: true }) }, n))))),
       h('div', { class: 'list-page' },
-        pills('Which posts', Object.entries(shelves).map(([k, n]) => [k, n, k === 'posted' ? data.postedCount : data[k].length]), shelf, k => { shelf = k; render(); }, 'tabs'),
+        tabs(),
         here.length > 1 && pills('Series', [['', 'All'], ...here.map(s => [s.id, s.name, data[shelf].filter(p => p.series === s.id).length])], only, k => { only = k; show(); }),
         shelf === 'posted' && data.postedCount > data.posted.length && h('p', { class: 'hint' }, `The newest ${data.posted.length} are shown.`), results),
     ];
@@ -499,7 +511,7 @@ async function togglePower() {
 }
 const power = (before = () => {}) => h('button', { type: 'button', class: `power ${powerState().off ? 'off' : ''}`, onclick: () => { before(); togglePower(); } }, h('i', {}), h('span', {}, powerState().text), h('span', {}, data.state.paused ? 'Resume' : 'Pause'));
 // Everything that does not fit in the phone's bottom bar
-const more = () => dialog('More', close => h('div', {}, power(() => close()), h('ul', { class: 'more-list' }, [['reels', 'Reels', (n => (n ? `${n} waiting for you` : 'Scripts and videos'))(data.reels.filter(r => ['held', 'ask'].includes(stageOf(r))).length)], ['dashboard', 'Dashboard', 'Likes and followers'], ['site', 'Website', 'Lessons and topics'], ['settings', 'Settings', 'Times and series']]
+const more = () => dialog('More', close => h('div', {}, power(() => close()), h('ul', { class: 'more-list' }, [['reels', 'Reels', (n => (n ? `${n} waiting for you` : 'Scripts and videos'))(data.reels.filter(r => !inLibrary(r) && ['held', 'ask'].includes(stageOf(r))).length)], ['dashboard', 'Dashboard', 'Likes and followers'], ['site', 'Website', 'Lessons and topics'], ['settings', 'Settings', 'Times and series']]
   .map(([v, n, note]) => h('li', {}, h('a', { href: `#${v}`, onclick: () => close() }, icon(v), h('strong', {}, n), h('span', {}, note)))))), { sheet: true });
 
 // Settings being changed. They are kept while you look at another page, until you save or undo them.
