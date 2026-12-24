@@ -1,7 +1,7 @@
 // The website's part of the Studio: is it working, its lessons, and what comes next
 import { h, button, confirm, dialog, icon, longList, menu, pills } from './ui.js';
 
-export const SECTIONS = { interview: 'Crack the interview', career: 'Get hired', vs: 'This vs That', how: 'How does it work?', wonder: 'Ever wondered?' }, THEME = { interview: 'orange', career: 'yellow', vs: 'blue', how: 'green', wonder: 'purple' };
+export const SECTIONS = { interview: 'Crack the interview', career: 'Get hired', vs: 'This vs That', how: 'How does it work?', wonder: 'Ever wondered?' }, THEME = { interview: 'orange', career: 'purple', vs: 'blue', how: 'green', wonder: 'yellow' };
 const nameOf = s => SECTIONS[s] ?? (s === 'hot' ? 'Hot right now' : s);
 const tag = s => h('span', { class: `tag ${THEME[s] ?? 'red'}` }, nameOf(s)), INDIA = { timeZone: 'Asia/Kolkata' }, clockOf = t => new Date(t).toLocaleTimeString('en-IN', { ...INDIA, hour: 'numeric', minute: '2-digit' });
 const search = { lessons: '', topics: '' }, only = { lessons: '' }, unfolded = new Set(), EXAMPLES = ['vpn', 'python-is-vs-equals'];

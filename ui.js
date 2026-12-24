@@ -98,7 +98,7 @@ export const ready = new Promise(resolve => {
   const start = async () => {
     const w = frame.contentWindow;
     if (!w.renderSlide || !w.drawLayout) return;
-    await Promise.all(['400 20px Kalam', '700 20px Kalam', '500 20px Code'].flatMap(f => [w.document.fonts.load(f), document.fonts.load(f)]));
+    await Promise.all(['400 20px Hand', '700 20px Hand', '500 20px Code'].flatMap(f => [w.document.fonts.load(f), document.fonts.load(f)]));
     engine = w; resolve();
   };
   frame.addEventListener('load', start);

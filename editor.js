@@ -122,7 +122,8 @@ export function editor({ entry, lookOf, locked, jobs, onSave, onAsk, onPostNow, 
       out.push(text(LABELS[k], s[k], v => { if (v || L.need.includes(k)) s[k] = v; else delete s[k]; }, { max: max(k), long: ['text', 'quote', 'note', 'code', 'output'].includes(k), mono: ['code', 'output'].includes(k), marks: ['title', 'text', 'quote', 'question', 'note'].includes(k) }));
     }
     const c = L.counts;
-    if (c.icons) out.push(group('Drawings', s.icons, c.icons, { icon: 'bulb', label: '' }, x => [drawing(x.icon, v => { x.icon = v; }), text('Label', x.label, v => { x.label = v; }, { max: 24 })]));
+    if (s.scene) out.push(h('label', { class: 'tick' }, h('input', { type: 'checkbox', checked: true, disabled: locked, onchange: () => edit(() => { delete s.scene; }, { redraw: true }) }), 'Use the big drawing made for this post'));
+    else if (c.icons) out.push(group('Drawings', s.icons, c.icons, { icon: 'bulb', label: '' }, x => [drawing(x.icon, v => { x.icon = v; }), text('Label', x.label, v => { x.label = v; }, { max: 24 })]));
     if (s.layout === 'idea' && s.icons.length > 1) out.push(h('label', { class: 'tick' }, h('input', { type: 'checkbox', checked: !!s.connected, disabled: locked, onchange: e => edit(() => { s.connected = e.target.checked; }) }), 'Draw arrows between the drawings'));
     if (c.steps) out.push(group('Steps', s.steps, c.steps, { title: 'Next', text: 'What happens', icon: 'gear' }, x => [text('Step', x.title, v => { x.title = v; }, { max: 24 }), text('What happens', x.text, v => { x.text = v; }, { max: 34 }), drawing(x.icon, v => { x.icon = v; })]));
     if (c.rows) out.push(group('Rows', s.rows, c.rows, { name: 'Point', a: 'This', b: 'That' }, x => [text('Point', x.name, v => { x.name = v; }, { max: 24 }), text(s.a || 'First', x.a, v => { x.a = v; }, { max: 34 }), text(s.b || 'Second', x.b, v => { x.b = v; }, { max: 34 })]));
