@@ -272,6 +272,7 @@ dialog::backdrop { background: rgb(25 30 48 / .55) }
 .reel-card .acts { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-start }
 .reel-card details + details { margin-top: -.6rem } .reel-card summary { cursor: pointer; padding: .55rem 0; font-weight: 650 }
 .script { display: grid; gap: .55rem; max-width: 70ch; padding: .9rem; border-radius: var(--r); background: var(--sunk) }
+.made { display: grid; grid-template-columns: minmax(0, 1fr); gap: .1rem; max-width: 70ch; font-size: .925rem } .made dt { margin-top: .6rem; font-weight: 700 } .made dd { margin: 0; color: var(--soft); overflow-wrap: anywhere }
 .claims { display: grid; gap: .9rem; max-width: 76ch } .claims a { overflow-wrap: anywhere }
 .film { grid-template-columns: 96px 1fr; align-items: start } .film > div { display: grid; gap: .5rem }
 .reel-cover { width: 96px; aspect-ratio: 9/16; object-fit: cover; border-radius: 8px; background: var(--sunk) } .reel-cover.none { background: var(--ink) } .film > .acts { grid-column: 2 }

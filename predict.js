@@ -23,6 +23,7 @@ export function predict(data, c, today) {
       if (c.do === 'reel-skip') data.reels = data.reels.filter(x => x !== r);
       break;
     }
+    case 'popular-make': { const n = data.popular?.find(x => x.id === c.video); if (n) n.picked = true; break; }
     case 'unplan': release(); break;
     case 'skip': release(); move('queue', 'skipped'); break;
     case 'restore': move('skipped', 'queue'); break;

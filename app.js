@@ -5,6 +5,8 @@ import { addDays, clock, seriesFor, timesFor, needsOk, weekday } from './lib/sch
 import { isRepeat } from './lib/topics.js';
 import { predict } from './predict.js';
 import { THEMES, dashboard } from './dashboard.js';
+import { short } from './charts.js';
+import { popularCard, popularList } from './popular.js';
 import { websiteScreens } from './website.js';
 
 const app = document.getElementById('app');
@@ -271,13 +273,15 @@ function scriptParts(r, open = false) {
     c?.claims.length > 0 && h('details', {}, h('summary', {}, `Sources for ${many(c.claims.length, 'claim')}`), h('ul', { class: 'claims' }, c.claims.map(k => h('li', {}, h('p', {}, h('span', { class: `flag ${VERDICTS[k.verdict]?.[0] ?? ''}` }, VERDICTS[k.verdict]?.[1] ?? k.verdict), ' ', k.claim), source(k)))))];
 }
 const reelTitle = r => h('h3', {}, clean(r.story.topic ?? r.story.title));
+// The popular video this Reel learned from
+const inspiredBy = ({ story: { inspired: i } }) => i && h('p', { class: 'state' }, 'Inspired by: ', h('a', { href: i.link, target: '_blank', rel: 'noopener' }, i.topic), `, ${i.creator}, ${short(i.views)} views (usually ${short(i.usual)})`);
 // Extra Reels for the Library: only the owner's tap posts them
 const inLibrary = r => !!r.story.library, OLD_NEWS = 5;
 const oldNews = r => r.story.dated && r.story.night < addDays(now().day, -OLD_NEWS);
 const reelFlags = r => h('p', {}, inLibrary(r) && h('span', { class: 'flag' }, THEMES[r.story.kind] ?? 'Reel'), inLibrary(r) && !r.posted && oldNews(r) && h('span', { class: 'flag bad' }, 'Old news'), !r.posted && h('span', { class: `flag ${STAGES[stageOf(r)][0]}` }, goingOut(r.name) ? 'Going out now' : STAGES[stageOf(r)][1]), r.story.score > 0 && h('span', { class: 'state' }, `Score ${r.story.score} of 100`));
 
 function scriptCard(r) {
-  return h('article', { class: 'reel-card' }, reelTitle(r), reelFlags(r), r.story.judged && h('details', {}, h('summary', {}, 'Why this score'), h('p', { class: 'hint' }, r.story.judged)), scriptParts(r),
+  return h('article', { class: 'reel-card' }, reelTitle(r), reelFlags(r), inspiredBy(r), r.story.judged && h('details', {}, h('summary', {}, 'Why this score'), h('p', { class: 'hint' }, r.story.judged)), scriptParts(r),
     stageOf(r) === 'spare' && h('div', { class: 'acts' }, button('Make this one tonight', () => ask({ do: 'reel-use', name: r.name }), { icon: 'plus' })));
 }
 
@@ -298,7 +302,7 @@ function filmCard(r) {
   const skip = async () => { if (await confirm('Skip this Reel?', `“${info.topic}” will not go out.`, 'Skip Reel')) ask({ do: 'reel-skip', name: r.name }); };
   const send = async () => { if (await confirm('Post this Reel now?', `It goes live on @${data.settings.instagram.username} in a few minutes. Posting outside the usual times can move Reels out of the centre column.`, 'Post now')) ask({ do: 'reel-post', name: r.name }); };
   const sendHeld = async () => { const n = r.check.open.length, why = [n && `The fact check found ${many(n, 'problem')}, listed on the card.`, r.video.hold && `Check the video: ${r.video.hold}.`].filter(Boolean).join(' '); if (await confirm('Post it as it is?', `${why} It goes live on @${data.settings.instagram.username} in a few minutes.`, 'Post anyway')) ask([{ do: 'reel-approve', name: r.name }, { do: 'reel-post', name: r.name }]); };
-  return h('article', { class: 'reel-card film' }, cover, h('div', {}, reelTitle(r), reelFlags(r), r.posted && h('p', { class: 'state' }, `Posted ${ago(r.posted.posted)}`), scriptParts(r)),
+  return h('article', { class: 'reel-card film' }, cover, h('div', {}, reelTitle(r), reelFlags(r), inspiredBy(r), r.posted && h('p', { class: 'state' }, `Posted ${ago(r.posted.posted)}`), scriptParts(r)),
     h('div', { class: 'acts' }, button('Watch', watch, { icon: 'play' }), inLibrary(r) && ['held', 'ask'].includes(stage) && !sending && button('Post now', sendHeld, { icon: 'send' }), !inLibrary(r) && ['held', 'ask'].includes(stage) && button('Approve', approve, { kind: 'main', icon: 'check' }), stage === 'ready' && !sending && button('Post now', send, { icon: 'send', ...(inLibrary(r) && { kind: 'main' }) }),
       ['held', 'ask', 'ready'].includes(stage) && !sending && menu(`More for ${info.topic}`, [['Ask for a change', change], ['Skip this Reel', skip, 'danger']]),
       r.posted?.link && h('a', { class: 'btn', href: r.posted.link, target: '_blank', rel: 'noopener' }, 'Instagram', icon('out')), r.posted?.youtube?.link && h('a', { class: 'btn', href: r.posted.youtube.link, target: '_blank', rel: 'noopener' }, 'YouTube', icon('out'))));
@@ -432,13 +436,20 @@ const screens = {
   },
 
   library() {
-    const shelves = { queue: 'Waiting', reels: 'Reels to post', posted: 'Posted', skipped: 'Skipped' }, extra = (data.reels ?? []).filter(r => inLibrary(r) && !r.posted && r.video), counts = k => (k === 'reels' ? extra.length : k === 'posted' ? data.postedCount : data[k].length);
+    const popular = popularList(data), shelves = { queue: 'Waiting', reels: 'Reels to post', popular: 'Popular topics', posted: 'Posted', skipped: 'Skipped' }, extra = (data.reels ?? []).filter(r => inLibrary(r) && !r.posted && r.video), counts = k => (k === 'reels' ? extra.length : k === 'popular' ? popular.length : k === 'posted' ? data.postedCount : data[k].length);
     const tabs = () => pills('Which posts', Object.entries(shelves).map(([k, n]) => [k, n, counts(k)]), shelf, k => { shelf = k; only = ''; render(); }, 'tabs');
     if (shelf === 'reels') {
       const list = extra.filter(r => !only || r.story.kind === only).sort((x, y) => (stageOf(x) === 'drawing') - (stageOf(y) === 'drawing') || (y.video.created ?? '').localeCompare(x.video.created ?? '')), kinds = Object.entries(THEMES).map(([k, n]) => [k, n, extra.filter(r => r.story.kind === k).length]).filter(x => x[2]);
       return [h('header', { class: 'head' }, h('div', {}, h('h1', {}, 'Library'), h('p', {}, `Extra Reels that wait for you. None goes out by itself. Up to ${data.settings.reels?.library_per_day ?? 0} new ones are made each night.`))),
         h('div', { class: 'list-page' }, tabs(), kinds.length > 1 && pills('Kind of Reel', [['', 'All', extra.length], ...kinds], only, k => { only = k; render(); }),
           h('div', { class: 'results' }, list.length ? [h('p', { class: 'hint' }, 'Newest first. Watch it, then tap Post now. Leave a while between two, so Instagram does not see a burst.'), h('div', { class: 'reel-list' }, list.map(filmCard))] : h('div', { class: 'empty' }, h('p', {}, 'No extra Reels yet. New ones are made after 10 pm.'))))];
+    }
+    if (shelf === 'popular') {
+      const kinds = { all: () => true, everybody: n => n.study?.everybody !== false, developers: n => n.study?.everybody === false }, kind = kinds[only] ? only : 'all', on = data.settings.reels?.inspired_per_day > 0;
+      const make = async n => { if (await confirm('Make our version?', `Tonight a Reel on “${n.study?.topic || n.title}” is written in our notebook style, with our own words, example and drawings. It is fact-checked and waits under Reels to post. It never goes out by itself.`, 'Make it tonight')) ask({ do: 'popular-make', video: n.id }); };
+      return [h('header', { class: 'head' }, h('div', {}, h('h1', {}, 'Library'), h('p', {}, 'Tech videos by others that passed 5 lakh views, at least 3 times what their creator usually gets.'))),
+        h('div', { class: 'list-page' }, tabs(), pills('Who it is for', [['all', 'All', popular.length], ['everybody', 'For everyone', popular.filter(kinds.everybody).length], ['developers', 'For developers', popular.filter(kinds.developers).length]], kind, k => { only = k; render(); }),
+          h('div', { class: 'results' }, popular.length ? [h('p', { class: 'hint' }, on ? `Most views first. Up to ${data.settings.reels.inspired_per_day} are made into Reels every night by themselves. Choose Make our version to put one first.` : 'Most views first. Learning from popular videos is switched off in the settings file.'), h('div', { class: 'reel-list' }, popular.filter(kinds[kind]).map(n => popularCard(n, { make, on })))] : h('div', { class: 'empty' }, h('p', {}, 'Nothing here yet. New topics are looked up every night after 10 pm.'))))];
     }
     const results = h('div', { class: 'results' }), here = data.settings.series.filter(s => data[shelf].some(p => p.series === s.id));
     if (!here.some(s => s.id === only)) only = '';

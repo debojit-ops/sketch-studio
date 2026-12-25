@@ -7,6 +7,7 @@ const RANGES = [[7, 'Last 7 days'], [30, 'Last 30 days'], [90, 'Last 90 days'], 
 const date = (d, o) => new Date(d).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', ...o });
 // The Library's Reels, by theme, so their results can be compared
 export const THEMES = { scam: 'Scams and safety', ai: 'Everyday AI', app: 'How apps work', career: 'Career' };
+const MOVES = { match: 'A shape turns into another', 'split-screen': 'Split screen', character: 'A character that acts' };
 const view = { range: 30, metric: null, tab: 'instagram' };
 
 export function dashboard({ stats, website, seriesName, ago, many, redraw }) {
@@ -30,6 +31,9 @@ export function dashboard({ stats, website, seriesName, ago, many, redraw }) {
       line({ title: 'Followers', sub: 'At the end of each day', colour: POST, unit: 'followers', empty: inRange.length < 2 && 'This chart starts tomorrow. It needs at least two days of numbers.', points: inRange.map(([d, v]) => ({ label: date(d), full: date(d, { weekday: 'long' }), value: v.followers })) }),
       rowsChart({ title: 'What works best', sub: `Average ${METRICS[metric]} for each kind of Reel and post`, unit: METRICS[metric], items: groups, empty: !groups.length && 'This fills up as posts go out.' }),
       h('section', { class: 'chart' }, h('header', {}, h('h3', {}, 'Top 5'), h('p', { class: 'hint' }, `By ${METRICS[metric]}, ${period}`)), best.length ? h('ol', { class: 'top5' }, best.map(p => h('li', {}, h('a', { href: p.link, target: '_blank', rel: 'noopener' }, p.title), h('span', { class: 'state' }, `${kind(p)}, ${date(p.at)}`), h('strong', {}, short(p[metric]))))) : h('div', { class: 'empty' }, h('p', {}, 'Nothing to rank yet.')))),
+    (stats?.inspired || stats?.ideas?.length > 0) && h('div', { class: 'charts' },
+      stats.inspired && rowsChart({ title: 'Do popular videos help us?', sub: `Average ${stats.inspired.by === 'views' ? 'views' : 'score (likes, plus comments, saves and shares counted extra)'} of Library Reels, all time`, unit: stats.inspired.by === 'views' ? 'views' : 'points', items: [['Inspired by a popular video', stats.inspired.inspired], ['Other Library Reels', stats.inspired.others]].map(([label, s]) => ({ label, value: s.average, note: many(s.reels, 'Reel'), colour: REEL })) }),
+      stats.ideas?.length > 0 && h('section', { class: 'chart' }, h('header', {}, h('h3', {}, 'Editing ideas to build'), h('p', { class: 'hint' }, 'Used in popular videos, but our video maker cannot do them yet')), h('ol', { class: 'top5' }, stats.ideas.map(i => h('li', {}, h('span', {}, MOVES[i.name] ?? i.how), h('span', { class: 'state' }, MOVES[i.name] && `${i.how} `, i.links.slice(0, 3).map((l, n) => [n > 0 && ', ', h('a', { href: l, target: '_blank', rel: 'noopener' }, `Example ${n + 1}`)])), h('strong', {}, many(i.links.length, 'video'))))))),
     stats?.strategy && h('section', { class: 'card' }, h('h2', {}, 'This week\'s plan'), h('p', {}, stats.strategy.note), h('p', { class: 'hint' }, `Decided ${ago(stats.strategy.updated)}. The mix you set in Settings stays the starting point. It is only nudged, at most ×0.7 to ×1.4, once a week.`)),
     stats && !has && h('details', { class: 'aside' }, h('summary', {}, 'Views, reach, saves and shares are not switched on'), h('p', {}, 'Instagram needs one more permission for them: instagram_manage_insights. They appear here by themselves once the login has it.')),
   ];
