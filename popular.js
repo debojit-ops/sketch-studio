@@ -8,10 +8,11 @@ const OURS = { slide: 'slide', 'push-up': 'push up', 'zoom-through': 'zoom throu
 const MISSING = { match: 'a shape that turns into another', 'split-screen': 'split screen', character: 'a character that acts' };
 const SITES = { youtube: 'YouTube', instagram: 'Instagram' };
 
-export const popularList = data => (data.popular ?? []).filter(n => !n.skip && n.views >= LEAST).sort((a, b) => b.views - a.views);
+// One we already made a Reel of leaves the list: it is under Reels to post, or on Instagram. What was chosen comes first.
+export const popularList = data => (data.popular ?? []).filter(n => !n.skip && !n.used && n.views >= LEAST).sort((a, b) => !!b.picked - !!a.picked || b.views - a.views);
 const names = (moves, from) => [...new Set(moves.map(m => from[m.kind]).filter(Boolean))].join(', ');
 
-export function popularCard(n, { make, on }) {
+export function popularCard(n, { make, on, making, now, cancel }) {
   const s = n.study, moves = s ? [...s.transitions, ...s.motions] : [], hows = l => l.map(m => m.how.replace(/\.$/, '')).join('; '), times = n.usual ? n.views / n.usual : 0;
   const rows = s && [['Opening', s.hook], ['Explaining', s.explaining], ['Scene changes', hows(s.transitions)], ['Movement', hows(s.motions)], ['Pace', `A new picture about every ${s.scene_seconds} seconds`], ['Subtitles', s.captions], ['Ending', s.ending], ['Why it worked', s.why_it_worked]].filter(([, v]) => v);
   const ours = names(moves, OURS), missing = names(moves, MISSING);
@@ -20,5 +21,6 @@ export function popularCard(n, { make, on }) {
     h('p', { class: 'state' }, `${n.creator} usually gets ${short(n.usual)}`, times >= 2 && `, so this got ${Math.round(times)} times the usual`, '. ', h('a', { href: n.link, target: '_blank', rel: 'noopener' }, `Watch it on ${SITES[n.site] ?? n.site}`)),
     s ? h('details', {}, h('summary', {}, 'How it is made'), h('dl', { class: 'made' }, rows.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]))) : h('p', { class: 'hint' }, 'Instagram Reels give their topic and views only. Watch it to see how it is made.'),
     ours && h('p', { class: 'state' }, h('strong', {}, 'In our style: '), ours, '.', missing && ` We cannot do this yet: ${missing}.`),
-    n.used ? h('p', { class: 'hint' }, 'Our version is made. Find it under Reels to post, or on Instagram.') : n.picked ? h('p', { class: 'hint' }, 'Our version will be made tonight.') : h('div', { class: 'acts' }, n.refused && h('p', { class: 'hint' }, 'No official source confirmed the facts, so it was not made.'), on && button(n.refused ? 'Try again tonight' : 'Make our version', () => make(n), { icon: 'plus' })));
+    making(n) ? [h('p', {}, h('span', { class: 'flag go' }, 'Being made now')), h('p', { class: 'hint' }, 'Usually ready within an hour, under Reels to post. You can leave this page.')]
+      : n.picked ? [h('p', {}, h('span', { class: 'flag go' }, 'Will be made tonight')), h('div', { class: 'acts' }, now && button('Make right now', () => now(n), { icon: 'play' }), button('Cancel', () => cancel(n)))] : h('div', { class: 'acts' }, n.refused && h('p', { class: 'hint' }, 'No official source confirmed the facts, so it was not made.'), on && button(n.refused ? 'Try again' : 'Make our version', () => make(n), { icon: 'plus' })));
 }

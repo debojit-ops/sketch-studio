@@ -89,7 +89,7 @@ export async function load(step = () => {}) {
   return {
     queue: posts(r.queue), skipped: posts(r.skipped), postedCount: names.length,
     posted: recent.map((id, i) => ({ id, ...json(done[`p${i}`], {}) })).filter(p => p.post).sort((a, b) => (b.posted ?? '').localeCompare(a.posted ?? '')),
-    stamp: stampOf(r), finished: names2(r.jobs), state: { paused: false, seen: 0, days: {}, now: [], pinned: [], orders: [], reels: [], activity: [], ...json(r.schedule, {}) }, reels: reelsOf(r),
+    stamp: stampOf(r), finished: names2(r.jobs), state: { paused: false, seen: 0, days: {}, now: [], pinned: [], orders: [], reels: [], making: [], activity: [], ...json(r.schedule, {}) }, reels: reelsOf(r),
     settings: json(r.settings), plan: json(r.plan), stats: json(r.stats), popular: (json(r.popular)?.notes ?? []).map(n => ({ ...n, picked: names2(r.picked).includes(n.id) })),
   };
 }
