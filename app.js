@@ -21,7 +21,7 @@ let data, run = { busy: false }, sending = [], raw = '', timer, week = 0, shelf 
 const conf = () => data.settings.schedule, now = () => clock(new Date(), conf().timezone);
 const series = id => data.settings.series.find(s => s.id === id) ?? { name: id, theme: 'blue' };
 const post = id => data.queue.find(p => p.id === id) ?? data.posted.find(p => p.id === id) ?? data.skipped.find(p => p.id === id);
-const lookOf = (e, p = e.post) => ({ ...p, id: e.topic, series: series(e.series).name, theme: series(e.series).theme, handle: data.settings.instagram.username, website: data.settings.instagram.website });
+const lookOf = (e, p = e.post) => ({ ...p, id: e.topic, series: series(e.series).name, theme: series(e.series).theme, handle: data.settings.instagram.username, website: data.settings.instagram.website, ...(e.fixed && { pictures: e.images }) });
 const hour = t => { const n = parseInt(t); return `${n % 12 || 12}${t.endsWith(':00') ? '' : t.slice(2)} ${n < 12 ? 'am' : 'pm'}`; };
 const dayName = d => (d === now().day ? 'Today' : d === addDays(now().day, 1) ? 'Tomorrow' : new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' }));
 const ago = iso => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
@@ -594,7 +594,8 @@ function render() {
   stale = false;
   const [view, id] = location.hash.slice(1).split('/'), name = VIEWS[view] ? view : view === 'edit' ? 'library' : 'today';
   const e = view === 'edit' && post(id), waiting = e && data.queue.includes(e);
-  const y = scrollY, body = e ? editor({ entry: e, lookOf: p => lookOf(e, p), link: e.link, locked: !waiting || !!e.container || data.state.now.includes(id), jobs: data.state.orders.filter(o => o.id === id), onBack: () => (history.length > 1 ? history.back() : go('library')),
+  const y = scrollY, body = e?.fixed ? h('div', { class: 'list-page' }, h('header', { class: 'head' }, h('div', {}, h('h1', {}, e.topic), h('p', {}, 'A ready-made design. It goes out only at a time you give it.')), h('div', { class: 'tools' }, button('Back', () => (history.length > 1 ? history.back() : go('library'))), waiting && !e.container && !data.state.now.includes(id) && button('Post now', () => postNow(id), { kind: 'main', icon: 'send' }), waiting && moreFor(e))),
+    h('div', { class: 'reel', tabindex: 0, 'aria-label': 'All slides' }, e.post.slides.map((_, i) => slide(lookOf(e), i))), h('p', { class: 'caption-text' }, e.caption)) : e ? editor({ entry: e, lookOf: p => lookOf(e, p), link: e.link, locked: !waiting || !!e.container || data.state.now.includes(id), jobs: data.state.orders.filter(o => o.id === id), onBack: () => (history.length > 1 ? history.back() : go('library')),
     onPostNow: () => postNow(id), onSave: p => ask({ do: 'save', id, post: p }), onAsk: c => ask(c) }) : h('div', {}, screens[name]());
   const link = (v, label = VIEWS[v]) => h('a', { href: `#${v}`, 'aria-current': v === name ? 'page' : undefined }, icon(v), h('span', {}, label));
   const brand = size => h('a', { class: 'brand', href: '#today' }, h('img', { src: 'icon.png', alt: '', width: size, height: size }), h('span', {}, 'Sketch Studio')), list = views => h('ul', {}, Object.keys(views).map(v => h('li', {}, link(v))));

@@ -142,6 +142,7 @@ const cache = new Map();
 export function slide(look, i, label) {
   const el = h('div', { class: 'sheet', role: 'img', 'aria-label': label ?? `Slide ${i + 1}: ${String(look.slides[i]?.title ?? '').replace(/==|\*\*/g, '')}` });
   el.draw = async () => {
+    if (look.pictures) return el.replaceChildren(h('img', { src: look.pictures[i], alt: '', loading: 'lazy', style: 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover' }));
     await ready;
     const key = `${look.id}|${look.theme}|${i}/${look.slides.length}|${JSON.stringify(look.slides[i])}`;
     if (!cache.has(key)) { if (cache.size > 300) cache.clear(); cache.set(key, drawSlide(look, i).html); }
