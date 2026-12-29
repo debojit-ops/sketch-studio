@@ -388,7 +388,7 @@ const screens = {
       plans = [[...listed[0], ...byHand].sort((a, b) => a.time.localeCompare(b.time)), listed[1]], lined = days.flatMap((d, i) => plans[i].map(s => ({ s, day: d })));
     const found = lined.find(({ s, day }) => s.state === 'waiting' && !s.needsOk && !data.state.now.includes(s.id) && (day > t.day || s.time >= t.time)), next = found && { ...found.s, day: found.day };
     const waiting = lined.filter(({ s }) => s.needsOk && s.kind !== 'reel').map(({ s, day }) => ({ ...s, day })), ready = freePosts().length, hold = data.state.hold, held = !!hold && `${hold.day} ${hold.time}` > `${t.day} ${t.time}`;
-    const perDay = conf().times.filter(x => !(conf().reel_times ?? []).includes(x)).length, lasts = perDay ? Math.floor(ready / perDay) : 0;
+    const perDay = conf().times.filter(x => ![...(conf().reel_times ?? []), ...(conf().meme_times ?? [])].includes(x)).length, lasts = perDay ? Math.floor(ready / perDay) : 0;
     const timeline = i => h('ol', { class: 'timeline' }, plans[i].map(s => slotRow(days[i], s, found?.s)));
     const news = data.state.activity.slice(0, allNews ? 12 : 3), off = d => !timesFor(data.state, d, conf()).length;
     return [
@@ -537,7 +537,8 @@ const screens = {
 
   settings() {
     if (!form || !unsaved()) form = freshForm();
-    const f = form, spread = n => Array.from({ length: n }, (_, i) => HOURS[n === 1 ? 14 : Math.round(2 + (i * 12) / (n - 1))]);
+    const f = form, even = n => Array.from({ length: n }, (_, i) => HOURS[n === 1 ? 14 : Math.round(2 + (i * 12) / (n - 1))]),
+      spread = n => (conf().meme_times && n % 3 === 0 ? even(n / 3).flatMap(t => [`${String(parseInt(t) - 1).padStart(2, '0')}:45`, t, `${t.slice(0, 2)}:15`]) : even(n)); // a neat row: tech, Reel, meme
     const set = n => { f.times = spread(n); render(); };
     const save = button('Save', async () => { save.disabled = true; if (await ask({ do: 'settings', times: f.times, days_off: f.off, approval: f.approval, series_off: f.hidden })) { form = null; render(); } else touch(); }, { kind: 'main' });
     const said = h('p', { role: 'status' }), savebar = h('div', { class: 'ready-bar' }, said, h('span', { class: 'acts' }, button('Undo', () => { form = null; render(); }), save));
@@ -552,8 +553,8 @@ const screens = {
           h('section', { class: 'card' }, h('h2', {}, 'Schedule'),
             h('div', { class: 'line' }, h('h3', {}, 'Posts a day'), h('div', { class: 'stepper' }, iconButton('One fewer', 'down', () => set(f.times.length - 1), { disabled: f.times.length <= 1 }), h('output', { 'aria-live': 'polite' }, f.times.length), iconButton('One more', 'up', () => set(f.times.length + 1), { disabled: f.times.length >= 10 }))),
             f.times.length > 6 && h('div', { class: 'banner warn' }, icon('alert'), h('p', {}, 'More than 6 a day is a lot for a new account. Instagram may show your posts to fewer people or limit the account, and the free writing limits may run out.')),
-            h('h3', {}, 'Times'), h('div', { class: 'times' }, f.times.map((t, i) => h('select', { 'aria-label': `Time of post ${i + 1}`, onchange: e => { f.times[i] = e.target.value; f.times.sort(); render(); } }, HOURS.filter(x => x === t || !f.times.includes(x)).map(x => h('option', { value: x, ...(x === t && { selected: true }) }, hour(x)))))),
-            h('p', { class: 'hint' }, 'India time. The middle one of every three is a Reel, so Reels stay in the centre column of your profile.'),
+            h('h3', {}, 'Times'), h('div', { class: 'times' }, f.times.map((t, i) => h('select', { 'aria-label': `Time of post ${i + 1}`, onchange: e => { f.times[i] = e.target.value; f.times.sort(); render(); } }, [...new Set([...HOURS, ...f.times])].sort().filter(x => x === t || !f.times.includes(x)).map(x => h('option', { value: x, ...(x === t && { selected: true }) }, hour(x)))))),
+            h('p', { class: 'hint' }, 'India time. Every three posts make one row of your profile: a tech post, then a Reel, then a meme. Keep 3, 6 or 9 a day so the columns stay straight.'),
             h('h3', {}, 'Days'), h('div', { class: 'chips' }, [1, 2, 3, 4, 5, 6, 0].map(d => h('label', {}, h('input', { type: 'checkbox', checked: !f.off.includes(d), onchange: e => { f.off = flip(f.off, d, e.target.checked); touch(); } }), h('span', {}, DAYS[d])))),
             h('p', { class: 'hint' }, 'Changes apply to days that do not have a list yet.')),
           h('section', { class: 'card' }, h('h2', {}, 'Approval'), h('p', { class: 'hint' }, 'Should posts wait for your ok?'), choice('first_days', 'Only in the first week', 'After that, posts go out by themselves.'), choice('always', 'Every day', 'Nothing goes out until you approve it.'), choice('never', 'Never', 'Posts go out without asking you.'))),
