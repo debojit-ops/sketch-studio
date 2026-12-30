@@ -354,12 +354,14 @@ function filmCard(r) {
     if (say?.say) ask([{ do: 'reel-change', name: r.name, say: say.say }, say.now && { do: 'reel-now', name: r.name }].filter(Boolean));
   };
   const skip = async () => { if (await confirm('Skip this Reel?', `“${info.topic}” will not go out.`, 'Skip Reel')) ask({ do: 'reel-skip', name: r.name }); };
+  const in3d = is3d(data, r.name), remove3d = async () => { if (await confirm('Remove this Reel?', `“${info.topic}” will not go out, and is taken off the list for good.`, 'Remove', 'danger')) ask({ do: '3d-remove', id: r.name }); };
   const send = async () => { if (await confirm('Post this Reel now?', `It goes live on @${data.settings.instagram.username} in a few minutes. Posting outside the usual times can move Reels out of the centre column.`, 'Post now')) ask({ do: 'reel-post', name: r.name }); };
   const sendHeld = async () => { const why = openProblems(r); if (await confirm('Post it as it is?', `${why} It goes live on @${data.settings.instagram.username} in a few minutes.`, 'Post anyway')) ask([{ do: 'reel-approve', name: r.name }, { do: 'reel-post', name: r.name }]); };
   return h('article', { class: 'reel-card film' }, cover, h('div', {}, reelTitle(r), reelFlags(r), inspiredBy(r), r.posted && h('p', { class: 'state' }, `Posted ${ago(r.posted.posted)}`), scriptParts(r)),
     h('div', { class: 'acts' }, button('Watch', watch, { icon: 'play' }), inLibrary(r) && ['held', 'ask'].includes(stage) && !sending && button('Post now', sendHeld, { icon: 'send' }), !inLibrary(r) && ['held', 'ask'].includes(stage) && button('Approve', approve, { kind: 'main', icon: 'check' }), stage === 'ready' && !sending && button('Post now', send, { icon: 'send', ...(inLibrary(r) && !own && { kind: 'main' }) }),
       (stage === 'ready' || (inLibrary(r) && ['held', 'ask'].includes(stage))) && !sending && button(own ? 'Change the time' : 'Schedule', () => chooseReelTime(r), { icon: 'calendar' }),
-      ['held', 'ask', 'ready'].includes(stage) && !sending && menu(`More for ${info.topic}`, [own && ['Take off the schedule', () => untimeReel(r)], stage === 'ready' && !inLibrary(r) && !own && !r.video.first && ['Send this one next', () => ask({ do: 'reel-first', name: r.name })], ['Ask for a change', change], ['Skip this Reel', skip, 'danger']]),
+      ['held', 'ask', 'ready'].includes(stage) && !sending && menu(`More for ${info.topic}`, [own && ['Take off the schedule', () => untimeReel(r)], stage === 'ready' && !inLibrary(r) && !own && !r.video.first && ['Send this one next', () => ask({ do: 'reel-first', name: r.name })], ['Ask for a change', change], !in3d && ['Skip this Reel', skip, 'danger']]),
+      in3d && !r.posted && !sending && button('Remove', remove3d, { icon: 'bin' }),
       !r.posted && ['drawing', 'change'].includes(stage) && makeActs(r),
       r.posted?.link && h('a', { class: 'btn', href: r.posted.link, target: '_blank', rel: 'noopener' }, 'Instagram', icon('out')), r.posted?.youtube?.link && h('a', { class: 'btn', href: r.posted.youtube.link, target: '_blank', rel: 'noopener' }, 'YouTube', icon('out'))));
 }
