@@ -7,11 +7,12 @@ import { predict } from './predict.js';
 import { THEMES, dashboard } from './dashboard.js';
 import { short } from './charts.js';
 import { popularCard, popularList } from './popular.js';
+import { is3d, machinePage, needsYou } from './machine.js';
 import { websiteScreens } from './website.js';
 
 const app = document.getElementById('app');
-const AREAS = { posts: ['', { today: 'Today', create: 'Create', calendar: 'Calendar', library: 'Library', reels: 'Reels' }], results: ['Results', { dashboard: 'Dashboard' }], website: ['Website', { site: 'Overview', lessons: 'Lessons', topics: 'Topics' }], setup: ['', { settings: 'Settings' }] };
-const TABS = ['today', 'create', 'calendar', 'library'];
+const AREAS = { posts: ['', { today: 'Today', machine: '3D Reels', create: 'Create', calendar: 'Calendar', library: 'Library', reels: 'Old Reels' }], results: ['Results', { dashboard: 'Dashboard' }], website: ['Website', { site: 'Overview', lessons: 'Lessons', topics: 'Topics' }], setup: ['', { settings: 'Settings' }] };
+const TABS = ['today', 'machine', 'calendar', 'library'];
 const VIEWS = Object.assign({}, ...Object.values(AREAS).map(a => a[1]));
 let web = null, webBusy = false, webAt = 0;
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], LEVELS = { easy: 'Easy', medium: 'Medium', deep: 'Deep' };
@@ -119,7 +120,7 @@ const typing = () => app.contains(document.activeElement) && /INPUT|TEXTAREA|SEL
 let dragging = false, stale = false;
 for (const e of ['pointerdown', 'dragstart']) addEventListener(e, () => { dragging = true; }, true); // a press may become a drag
 for (const e of ['pointerup', 'dragend', 'drop']) addEventListener(e, () => { dragging = false; }, true);
-const handsFull = () => dragging || typing() || !!document.querySelector('dialog[open], :popover-open');
+const handsFull = () => dragging || typing() || !!document.querySelector('dialog[open], :popover-open') || [...document.querySelectorAll('audio')].some(a => !a.paused);
 const editing = () => location.hash.startsWith('#edit/') || handsFull();
 
 // ---- actions ----
@@ -446,8 +447,10 @@ const screens = {
     ];
   },
 
+  machine() { return machinePage({ data, ask, ago, videoCard: filmCard, render }); },
+
   reels() {
-    const byNight = (x, y) => (y.story.night ?? '').localeCompare(x.story.night ?? '') || (y.story.score ?? 0) - (x.story.score ?? 0), on = (...stages) => (data.reels ?? []).filter(r => (r.posted || !inLibrary(r)) && stages.includes(stageOf(r))).sort(byNight), left = firstOks() - oks();
+    const byNight = (x, y) => (y.story.night ?? '').localeCompare(x.story.night ?? '') || (y.story.score ?? 0) - (x.story.score ?? 0), on = (...stages) => (data.reels ?? []).filter(r => (r.posted || !inLibrary(r)) && !is3d(data, r.name) && stages.includes(stageOf(r))).sort(byNight), left = firstOks() - oks();
     const times = (conf().reel_times ?? []).map(hour).join(', ') || 'none set';
     const tabs = {
       needs: ['Needs you', on('held', 'ask'), filmCard, 'Watch it with the sound on, then approve it, ask for a change or skip it.', 'Nothing is waiting for you.'],
@@ -460,7 +463,7 @@ const screens = {
     const first = Object.keys(tabs).find(k => tabs[k][1].length) ?? 'needs', results = h('div', { class: 'results' });
     const show = k => { const [, list, card, hint, empty] = tabs[k]; results.replaceChildren(...(list.length ? [h('p', { class: 'hint' }, hint), h('div', { class: 'reel-list' }, list.map(card))] : [h('div', { class: 'empty' }, h('p', {}, empty))])); };
     show(reelTab || first);
-    return [h('header', { class: 'head' }, h('div', {}, h('h1', {}, 'Reels'), h('p', {}, left > 0 ? `You have approved ${oks()} of the first ${firstOks()}. After that, Reels with a clean fact check go out by themselves.` : 'Reels with a clean fact check go out by themselves. Any with a problem wait here for you.'))),
+    return [h('header', { class: 'head' }, h('div', {}, h('h1', {}, 'Old Reels'), h('p', {}, left > 0 ? `You have approved ${oks()} of the first ${firstOks()}. After that, Reels with a clean fact check go out by themselves.` : 'These flat Reels are no longer made, and none goes out by itself. You can still watch, post or schedule one.'))),
       h('div', { class: 'list-page' }, pills('Which Reels', Object.entries(tabs).map(([k, [n, list]]) => [k, n, list.length]), reelTab || first, k => { reelTab = k; show(k); }, 'tabs'), results)];
   },
 
@@ -581,7 +584,7 @@ async function togglePower() {
 }
 const power = (before = () => {}) => h('button', { type: 'button', class: `power ${powerState().off ? 'off' : ''}`, onclick: () => { before(); togglePower(); } }, h('i', {}), h('span', {}, powerState().text), h('span', {}, data.state.paused ? 'Resume' : 'Pause'));
 // Everything that does not fit in the phone's bottom bar
-const more = () => dialog('More', close => h('div', {}, power(() => close()), h('ul', { class: 'more-list' }, [['reels', 'Reels', (n => (n ? `${n} waiting for you` : 'Scripts and videos'))(data.reels.filter(r => !inLibrary(r) && ['held', 'ask'].includes(stageOf(r))).length)], ['dashboard', 'Dashboard', 'Likes and followers'], ['site', 'Website', 'Lessons and topics'], ['settings', 'Settings', 'Times and series']]
+const more = () => dialog('More', close => h('div', {}, power(() => close()), h('ul', { class: 'more-list' }, [['create', 'Create', 'Write picture posts'], ['reels', 'Old Reels', 'Flat Reels from before'], ['dashboard', 'Dashboard', 'Likes and followers'], ['site', 'Website', 'Lessons and topics'], ['settings', 'Settings', 'Times and series']]
   .map(([v, n, note]) => h('li', {}, h('a', { href: `#${v}`, onclick: () => close() }, icon(v), h('strong', {}, n), h('span', {}, note)))))), { sheet: true });
 
 // Settings being changed. They are kept while you look at another page, until you save or undo them.

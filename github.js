@@ -36,7 +36,7 @@ async function query(name, text, variables = {}) {
 const BLOB = '... on Blob { text }', REPO_ARGS = `repository(owner: "${OWNER}", name: "${REPO}")`;
 const names2 = tree => (tree?.entries ?? []).map(e => e.name.replace('.json', ''));
 // Changes only when the schedule or the finished jobs change. Both loaders must use this, or the page thinks there is always news.
-const stampOf = r => `${r.schedule?.text ?? ''}|${names2(r.jobs)}`;
+const stampOf = r => `${r.schedule?.text ?? ''}|${names2(r.jobs)}|${r.d3?.oid ?? ''}`;
 const json = (o, fallback = null) => (o?.text ? JSON.parse(o.text) : fallback);
 const folder = dir => `${dir}: object(expression: "main:${dir}") { ... on Tree { entries { name object { ... on Tree { entries { name object { ${BLOB} } } } } } } }`;
 const posts = tree => (tree?.entries ?? []).flatMap(d => {
@@ -75,6 +75,9 @@ export async function load(step = () => {}) {
     settings: object(expression: "main:settings.json") { ${BLOB} }
     plan: object(expression: "main:topic-plan.json") { ${BLOB} }
     stats: object(expression: "main:stats.json") { ${BLOB} }
+    films: object(expression: "main:reels/3d/films") { ... on Tree { entries { name object { ${BLOB} } } } }
+    ideas: object(expression: "main:reels/3d/ideas.json") { ${BLOB} }
+    d3: object(expression: "main:reels/3d") { oid }
     popular: object(expression: "main:reels/references.json") { ${BLOB} }
     picked: object(expression: "main:reels/picked") { ... on Tree { entries { name } } }
     jobs: object(expression: "main:jobs") { ... on Tree { entries { name } } }
@@ -89,14 +92,14 @@ export async function load(step = () => {}) {
   return {
     queue: posts(r.queue), skipped: posts(r.skipped), postedCount: names.length,
     posted: recent.map((id, i) => ({ id, ...json(done[`p${i}`], {}) })).filter(p => p.post).sort((a, b) => (b.posted ?? '').localeCompare(a.posted ?? '')),
-    stamp: stampOf(r), finished: names2(r.jobs), state: { paused: false, seen: 0, days: {}, now: [], pinned: [], orders: [], reels: [], making: [], activity: [], ...json(r.schedule, {}) }, reels: reelsOf(r),
+    stamp: stampOf(r), finished: names2(r.jobs), state: { paused: false, seen: 0, days: {}, now: [], pinned: [], orders: [], reels: [], making: [], activity: [], ...json(r.schedule, {}) }, reels: reelsOf(r), films: (r.films?.entries ?? []).map(e => json(e.object)).filter(f => f && f.stage !== 'dropped'), ideas: json(r.ideas)?.ideas ?? [], found: json(r.ideas)?.found,
     settings: json(r.settings), plan: json(r.plan), stats: json(r.stats), popular: (json(r.popular)?.notes ?? []).map(n => ({ ...n, picked: names2(r.picked).includes(n.id) })),
   };
 }
 
 // A quick look: the schedule, and which writing jobs have just finished
 export async function loadState() {
-  const r = await query('Tick', `query Tick { ${REPO_ARGS} { schedule: object(expression: "main:schedule.json") { ${BLOB} } jobs: object(expression: "main:jobs") { ... on Tree { entries { name } } } } }`);
+  const r = await query('Tick', `query Tick { ${REPO_ARGS} { schedule: object(expression: "main:schedule.json") { ${BLOB} } jobs: object(expression: "main:jobs") { ... on Tree { entries { name } } } d3: object(expression: "main:reels/3d") { oid } } }`);
   return { state: json(r.schedule, {}), stamp: stampOf(r) };
 }
 

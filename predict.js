@@ -1,5 +1,6 @@
 // Shows what a command will do straight away, while GitHub carries it out. The real data replaces this as soon as it arrives.
 import { sameDayPlan, seriesFor } from './lib/schedule.js';
+import { predict3d } from './machine.js';
 
 export function predict(data, c, today) {
   const s = data.state, e = data.queue.find(p => p.id === c.id);
@@ -8,6 +9,7 @@ export function predict(data, c, today) {
     s.pinned = s.pinned.filter(p => p.id !== c.id); s.now = s.now.filter(x => x !== c.id);
   };
   const move = (from, to) => { const p = data[from].find(x => x.id === c.id); if (p) { data[from] = data[from].filter(x => x !== p); data[to] = [...data[to], p]; } };
+  if (c.do.startsWith('3d-')) return predict3d(data, c);
   switch (c.do) {
     case 'pause': s.paused = true; break;
     case 'resume': s.paused = false; break;
