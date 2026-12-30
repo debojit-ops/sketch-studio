@@ -28,10 +28,10 @@ function filmCard(f, r, ask, ago) {
   };
   const ok = async () => { if (!open.length || await confirm('Approve it with open notes?', `The fact check left ${open.length} ${open.length === 1 ? 'note' : 'notes'}, listed on the card.`, 'Approve anyway')) ask({ do: '3d-ok', name: f.name }); };
   const drop = async () => { if (await confirm('Drop this Reel?', `“${f.title}” will not be made.`, 'Drop it')) ask({ do: '3d-drop', name: f.name }); };
-  const flag = { wanted: f.problem ? ['bad', 'Stopped'] : ['', 'Being written'], listen: ['late', 'Listen and decide'], build: ['next', 'Building the 3D scenes'] }[step];
+  const flag = { wanted: f.problem ? ['bad', 'Stopped'] : ['', 'Waiting for the night'], listen: ['late', 'Listen and decide'], build: ['next', 'Building the 3D scenes'] }[step];
   return h('article', { class: 'reel-card' }, h('h3', {}, f.title), h('p', {}, h('span', { class: `flag ${flag[0]}` }, flag[1]), f.length && step !== 'wanted' && h('span', { class: 'state' }, minutes(f.length))), look(f.world),
-    step === 'wanted' && h('p', { class: 'hint' }, f.problem ? `${f.problem} It is tried again by itself.` : 'The script is written, fact-checked and recorded. This usually takes 15 to 40 minutes. You can leave this page.'),
-    step === 'build' && h('p', { class: 'hint' }, 'Script and voice are approved. The scenes are built with Claude Code on your computer. The finished video appears here for you to watch.'),
+    step === 'wanted' && h('p', { class: 'hint' }, f.problem ? `${f.problem} It is tried again by itself.` : 'Your computer makes it at night: script, fact check, voice and 3D film. The finished video appears here for you to watch.'),
+    step === 'build' && h('p', { class: 'hint' }, f.problem ? `Last try: ${f.problem}` : 'Script and voice are ready. Your computer builds the 3D scenes at night. The finished video appears here for you to watch.'),
     step !== 'wanted' && f.voice && h('audio', { controls: true, preload: 'none', src: f.voice.sound }),
     story && step !== 'wanted' && h('details', { open: step === 'listen' }, h('summary', {}, 'The script'), h('ol', { class: 'script3d' }, story.scenes.map(s => h('li', {}, h('p', {}, s.say), s.see && h('small', {}, s.see))))),
     story && step !== 'wanted' && h('details', {}, h('summary', {}, 'The caption'), h('p', { class: 'caption-text' }, story.caption)),
@@ -54,7 +54,7 @@ export function machinePage({ data, ask, ago, videoCard, render }) {
     posted: ['Posted', at('posted').length, () => at('posted').map(video), 'No 3D Reel is on Instagram yet.'],
   };
   const now = tabs[tab] ? tab : tabs.you[1] ? 'you' : tabs.work[1] && !ideas.length ? 'work' : 'ideas', [, n, body, empty] = tabs[now];
-  return [h('header', { class: 'head' }, h('div', {}, h('h1', {}, '3D Reels'), h('p', {}, 'Choose a topic, approve the voice, then watch the video. Nothing is posted until you tap it.'))),
+  return [h('header', { class: 'head' }, h('div', {}, h('h1', {}, '3D Reels'), h('p', {}, 'Choose topics by day, your computer makes them at night. Watch each one and tap Approve: it goes out at the next free time.'))),
     h('div', { class: 'list-page' }, pills('Which step', Object.entries(tabs).map(([k, [name, c]]) => [k, name, c]), now, k => { tab = k; render(); }, 'tabs'),
       now === 'ideas' ? h('div', { class: 'results' }, body()) : n ? h('div', { class: 'results' }, h('div', { class: 'reel-list' }, body())) : h('div', { class: 'empty' }, h('p', {}, empty)))];
 }
