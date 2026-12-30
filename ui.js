@@ -38,6 +38,7 @@ export function toast(text, ok = true, link, linkText = 'See details') {
     iconButton('Close message', 'close', () => el.remove()));
   const box = document.getElementById('toasts');
   box.querySelectorAll('.toast:not(.bad)').forEach(x => x.remove()); // only problems stay until they are read
+  box.querySelectorAll('.toast').forEach(x => { if (x.dataset.text === text) x.remove(); }); el.dataset.text = text; // the same message is shown once
   box.append(el);
   setTimeout(() => el.remove(), ok ? 6000 : 15000);
 }

@@ -9,7 +9,10 @@ export const openIdeas = data => data.ideas.filter(i => !is3d(data, i.id));
 export const needsYou = data => data.films.filter(f => ['listen', 'watch'].includes(stepOf(data, f))).length;
 
 let tab = '', own = '', place = '';
-const look = w => w && h('p', { class: 'world' }, icon('site'), h('span', {}, [w.place, w.time, w.weather].filter(Boolean).join(', ')), (w.colours ?? []).slice(0, 3).map(c => h('i', { class: 'swatch', title: c, style: `background:${/^[a-z ]+$/i.test(c) ? c.replace(/ /g, '') : '#999'}` })));
+// The AI also uses colour names that browsers do not know
+const PAINT = { scarlet: '#ff2400', amber: '#ffbf00', steelgrey: '#71797e', brass: '#b5a642', copper: '#b87333', saffron: '#f4c430', ochre: '#cc7722', charcoal: '#36454f', mint: '#98ff98', lemon: '#fff44f', rust: '#b7410e', jutebrown: '#a67b5b', leafgreen: '#4c9a2a', tomatored: '#ff6347', neongreen: '#39ff14' };
+const paint = c => { const k = c.toLowerCase().replace(/[^a-z]/g, ''); return PAINT[k] ?? (globalThis.CSS?.supports('color', k) ? k : '#999'); };
+const look = w => w && h('p', { class: 'world' }, icon('site'), h('span', {}, [w.place, w.time, w.weather].filter(Boolean).join(', ')), (w.colours ?? []).slice(0, 3).map(c => h('i', { class: 'swatch', title: c, style: `background:${paint(c)}` })));
 const minutes = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
 function ideaCard(i, ask) {
