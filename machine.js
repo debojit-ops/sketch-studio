@@ -85,6 +85,7 @@ function filmCard(f, r, ask, ago, data) {
 function nightNote(data) {
   const n = nightNews(data.nights, data.settings.machine, Date.now(), data.films.some(f => f.stage !== 'listen' && !data.reels.some(r => r.name === f.name)), Date.parse(data.progress?.beat) || 0); if (!n) return null;
   const say = o => new Date(n.at).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', ...o }), time = say({ hour: 'numeric', minute: '2-digit', hour12: true }), day = say({ day: 'numeric', month: 'long' });
+  if (n.say) return h('div', { class: 'banner warn' }, icon('alert'), h('p', {}, h('strong', {}, 'No Reels can be made now. '), n.say));
   if (n.kind === 'working') return h('div', { class: 'banner' }, icon('site'), h('p', {}, h('strong', {}, 'Your computer is making Reels now. '), `It started at ${time}. If you switch it off, the work goes on when it is on again.`));
   return h('div', { class: 'banner warn' }, icon('alert'), h('p', {}, h('strong', {}, n.kind === 'missed' ? `No Reels were made since ${day}. ` : `The work that started on ${day} at ${time} is not finished. `),
     n.kind === 'missed' ? 'Your computer was probably off, asleep or not plugged in. The work starts by itself within half an hour when it is on, signed in and plugged in.' : 'It goes on by itself when your computer is on and plugged in.'));

@@ -8,5 +8,5 @@ export function nightNews(nights, machine, now = Date.now(), waiting = true, bea
   if (!last.ended && beat >= from) return { kind: now - beat < 6 * 60_000 ? 'working' : 'stopped', at: from };
   if (!last.ended && now - from < LONGEST) return { kind: 'working', at: from };
   if (waiting && now - from > QUIET) return { kind: 'missed', at: from };
-  return last.ended && !last.problem ? null : { kind: 'stopped', at: from };
+  return last.ended && !last.problem ? null : { kind: 'stopped', at: from, ...(/disk of your computer is full/.test(last.problem ?? '') && { say: last.problem }) };
 }
