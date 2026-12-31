@@ -7,7 +7,7 @@ import { predict } from './predict.js';
 import { THEMES, dashboard } from './dashboard.js';
 import { short } from './charts.js';
 import { popularCard, popularList } from './popular.js';
-import { is3d, machinePage, needsYou } from './machine.js';
+import { is3d, machinePage, needsYou, showProgress } from './machine.js';
 import { websiteScreens } from './website.js';
 
 const app = document.getElementById('app');
@@ -100,6 +100,8 @@ async function ask(commands) {
   } catch (e) { done(); await refresh().catch(() => {}); fail(e); return false; } finally { done(); if (data && getKey() && !handsFull()) render(); else { stale = true; status(); } poke(); }
 }
 
+setInterval(() => { if (data && !document.hidden) showProgress(data); }, 10_000); // the minutes count down between two looks at GitHub
+
 // Keeps the page up to date: often while something is happening, rarely otherwise.
 async function watch() {
   clearTimeout(timer);
@@ -107,6 +109,7 @@ async function watch() {
     try {
       const was = run, [tick, busy] = await Promise.all([loadState(), working()]);
       run = busy;
+      data.progress = tick.progress; showProgress(data);
       if (tick.stamp !== raw) { await refresh(); stale = true; }
       if ((stale || was.busy !== run.busy || was.step !== run.step) && !editing()) render();
       status();

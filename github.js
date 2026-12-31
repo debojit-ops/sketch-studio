@@ -81,6 +81,7 @@ export async function load(step = () => {}) {
     nights: object(expression: "main:reels/3d/nights") { ... on Tree { entries { name object { ${BLOB} } } } }
     removed3d: object(expression: "main:reels/3d/removed.json") { ${BLOB} }
     d3: object(expression: "main:reels/3d") { oid }
+    progress: object(expression: "progress:progress.json") { ${BLOB} }
     popular: object(expression: "main:reels/references.json") { ${BLOB} }
     picked: object(expression: "main:reels/picked") { ... on Tree { entries { name } } }
     jobs: object(expression: "main:jobs") { ... on Tree { entries { name } } }
@@ -96,15 +97,15 @@ export async function load(step = () => {}) {
   return {
     queue: posts(r.queue), skipped: posts(r.skipped), postedCount: names.length,
     posted: recent.map((id, i) => ({ id, ...json(done[`p${i}`], {}) })).filter(p => p.post).sort((a, b) => (b.posted ?? '').localeCompare(a.posted ?? '')),
-    stamp: stampOf(r), finished: names2(r.jobs), state: { paused: false, seen: 0, days: {}, now: [], pinned: [], orders: [], reels: [], making: [], activity: [], ...json(r.schedule, {}) }, reels: reelsOf(r), films: (r.films?.entries ?? []).map(e => json(e.object)).filter(f => f && f.stage !== 'dropped' && !gone.has(f.name)), topics: (r.topics?.entries ?? []).map(e => json(e.object)).filter(t => t && !gone.has(t.id)), ideas: (json(r.ideas)?.ideas ?? []).filter(i => !gone.has(i.id)), found: json(r.ideas)?.found, nights: (r.nights?.entries ?? []).map(e => json(e.object)).filter(n => n?.started),
+    stamp: stampOf(r), finished: names2(r.jobs), state: { paused: false, seen: 0, days: {}, now: [], pinned: [], orders: [], reels: [], making: [], activity: [], ...json(r.schedule, {}) }, reels: reelsOf(r), films: (r.films?.entries ?? []).map(e => json(e.object)).filter(f => f && f.stage !== 'dropped' && !gone.has(f.name)), topics: (r.topics?.entries ?? []).map(e => json(e.object)).filter(t => t && !gone.has(t.id)), ideas: (json(r.ideas)?.ideas ?? []).filter(i => !gone.has(i.id)), found: json(r.ideas)?.found, nights: (r.nights?.entries ?? []).map(e => json(e.object)).filter(n => n?.started), progress: json(r.progress),
     settings: json(r.settings), plan: json(r.plan), stats: json(r.stats), popular: (json(r.popular)?.notes ?? []).map(n => ({ ...n, picked: names2(r.picked).includes(n.id) })),
   };
 }
 
 // A quick look: the schedule, and which writing jobs have just finished
 export async function loadState() {
-  const r = await query('Tick', `query Tick { ${REPO_ARGS} { schedule: object(expression: "main:schedule.json") { ${BLOB} } jobs: object(expression: "main:jobs") { ... on Tree { entries { name } } } d3: object(expression: "main:reels/3d") { oid } } }`);
-  return { state: json(r.schedule, {}), stamp: stampOf(r) };
+  const r = await query('Tick', `query Tick { ${REPO_ARGS} { schedule: object(expression: "main:schedule.json") { ${BLOB} } jobs: object(expression: "main:jobs") { ... on Tree { entries { name } } } d3: object(expression: "main:reels/3d") { oid } progress: object(expression: "progress:progress.json") { ${BLOB} } } }`);
+  return { state: json(r.schedule, {}), stamp: stampOf(r), progress: json(r.progress) };
 }
 
 let inbox;
