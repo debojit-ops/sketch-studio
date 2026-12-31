@@ -52,10 +52,10 @@ function filmCard(f, r, ask, ago) {
     if (say) ask({ do: '3d-change', name: f.name, say });
   };
   const ok = async () => { if (!open.length || await confirm('Approve it with open notes?', `The fact check left ${open.length} ${open.length === 1 ? 'note' : 'notes'}, listed on the card.`, 'Approve anyway')) ask({ do: '3d-ok', name: f.name }); };
-  const flag = { wanted: f.problem ? ['bad', 'Stopped'] : ['', 'Waiting for the night'], listen: ['late', 'Listen and decide'], build: ['next', 'Building the 3D scenes'] }[step];
+  const flag = { wanted: f.problem ? ['bad', 'Stopped'] : ['', 'Waiting for your computer'], listen: ['late', 'Listen and decide'], build: ['next', 'Building the 3D scenes'] }[step];
   return h('article', { class: 'reel-card' }, h('h3', {}, f.title), h('p', {}, h('span', { class: `flag ${flag[0]}` }, flag[1]), f.length && step !== 'wanted' && h('span', { class: 'state' }, minutes(f.length))), look(f.world),
-    step === 'wanted' && h('p', { class: 'hint' }, f.problem ? `${f.problem} ${f.nights >= 3 ? 'It was tried on three nights. Try it again, or remove it.' : 'It is tried again by itself.'}` : 'Your computer makes it at night: script, fact check, voice and 3D film. The finished video appears here for you to watch.'),
-    step === 'build' && h('p', { class: 'hint' }, f.problem ? `Last try: ${f.problem}` : 'Script and voice are ready. Your computer builds the 3D scenes at night. The finished video appears here for you to watch.'),
+    step === 'wanted' && h('p', { class: 'hint' }, f.problem ? `${f.problem} ${f.nights >= 3 ? 'It was tried on three days. Try it again, or remove it.' : 'It is tried again by itself.'}` : 'Your computer makes it when it is on and plugged in: script, fact check, voice and 3D film. The finished video appears here for you to watch.'),
+    step === 'build' && h('p', { class: 'hint' }, f.problem ? `Last try: ${f.problem}` : 'Script and voice are ready. Your computer builds the 3D scenes when it is on and plugged in. The finished video appears here for you to watch.'),
     step !== 'wanted' && f.voice && h('audio', { controls: true, preload: 'none', src: f.voice.sound }),
     story && step !== 'wanted' && h('details', { open: step === 'listen' }, h('summary', {}, 'The script'), h('ol', { class: 'script3d' }, story.scenes.map(s => h('li', {}, h('p', {}, s.say), s.see && h('small', {}, s.see))))),
     story && step !== 'wanted' && h('details', {}, h('summary', {}, 'The caption'), h('p', { class: 'caption-text' }, story.caption)),
@@ -64,13 +64,13 @@ function filmCard(f, r, ask, ago) {
       step === 'wanted' && f.problem && button('Try again', () => ask({ do: '3d-retry', name: f.name })), removeButton(ask, f.name, f.title)));
 }
 
-// Says when the computer is at work, and when a night did not happen: otherwise "Waiting for the night" would look normal
+// Says when the computer is at work, and when it has not worked for long: otherwise "Waiting for your computer" would look normal
 function nightNote(data) {
-  const n = nightNews(data.nights, data.settings.machine); if (!n) return null;
+  const n = nightNews(data.nights, data.settings.machine, Date.now(), data.films.some(f => f.stage !== 'listen' && !data.reels.some(r => r.name === f.name))); if (!n) return null;
   const say = o => new Date(n.at).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', ...o }), time = say({ hour: 'numeric', minute: '2-digit', hour12: true }), day = say({ day: 'numeric', month: 'long' });
-  if (n.kind === 'working') return h('div', { class: 'banner' }, icon('site'), h('p', {}, h('strong', {}, 'Your computer is making Reels now. '), `It started at ${time}. Keep it plugged in with the lid open.`));
-  return h('div', { class: 'banner warn' }, icon('alert'), h('p', {}, h('strong', {}, n.kind === 'missed' ? `The night of ${day} was missed. ` : `The work that started on ${day} at ${time} broke off. `),
-    n.kind === 'missed' ? `Your computer did not start the work at ${time}. It was probably asleep, switched off or not plugged in. The Reels wait for the next night: keep it plugged in and signed in, with the lid open.` : 'The Reels that were not finished wait for the next night.'));
+  if (n.kind === 'working') return h('div', { class: 'banner' }, icon('site'), h('p', {}, h('strong', {}, 'Your computer is making Reels now. '), `It started at ${time}. If you switch it off, the work goes on when it is on again.`));
+  return h('div', { class: 'banner warn' }, icon('alert'), h('p', {}, h('strong', {}, n.kind === 'missed' ? `No Reels were made since ${day}. ` : `The work that started on ${day} at ${time} is not finished. `),
+    n.kind === 'missed' ? 'Your computer was probably off, asleep or not plugged in. The work starts by itself within half an hour when it is on, signed in and plugged in.' : 'It goes on by itself when your computer is on and plugged in.'));
 }
 
 export function machinePage({ data, ask, ago, videoCard, render }) {
@@ -90,7 +90,7 @@ export function machinePage({ data, ask, ago, videoCard, render }) {
     posted: ['Posted', at('posted').length, () => at('posted').map(video), 'No 3D Reel is on Instagram yet.'],
   };
   const now = tabs[tab] ? tab : tabs.you[1] ? 'you' : tabs.work[1] && !ideas.length ? 'work' : 'ideas', [, n, body, empty] = tabs[now];
-  return [h('header', { class: 'head' }, h('div', {}, h('h1', {}, '3D Reels'), h('p', {}, auto ? 'Your computer makes them at night. A Reel that passes every check goes out by itself at the next free time. The others wait under Needs you.' : 'Your computer makes them at night. Watch each one and tap Approve: it goes out at the next free time.')),
+  return [h('header', { class: 'head' }, h('div', {}, h('h1', {}, '3D Reels'), h('p', {}, auto ? 'Your computer makes them whenever it is on and plugged in. A Reel that passes every check goes out by itself at the next free time. The others wait under Needs you.' : 'Your computer makes them whenever it is on and plugged in. Watch each one and tap Approve: it goes out at the next free time.')),
       h('label', { class: 'auto3d' }, h('input', { type: 'checkbox', role: 'switch', checked: auto, onchange: e => ask({ do: '3d-auto', on: e.target.checked }) }), 'Approve by itself')),
     nightNote(data),
     h('div', { class: 'list-page' }, pills('Which step', Object.entries(tabs).map(([k, [name, c]]) => [k, name, c]), now, k => { tab = k; render(); }, 'tabs'),
