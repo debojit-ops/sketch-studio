@@ -321,7 +321,7 @@ dialog .quick { flex-wrap: wrap; overflow: visible; margin-inline: 0; padding-in
 .made3d p { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .1rem .75rem; margin: 0 }
 .made3d b { color: var(--pen-deep); font-size: 1.6rem; line-height: 1.1; font-variant-numeric: tabular-nums } .made3d .left3d { font-weight: 650; font-variant-numeric: tabular-nums } .made3d small { color: var(--soft); font-size: .875rem }
 .bar3d { height: .7rem; overflow: hidden; border-radius: 99px; background: var(--rule) } .bar3d i { display: block; height: 100%; border-radius: inherit; background: var(--pen); transition: width .8s var(--ease) }
-.made3d[data-kind=paused] b { color: var(--warn) } .made3d[data-kind=paused] .bar3d i { background: #b98a2c } .made3d [hidden] { display: none }
+.made3d:is([data-kind=held], [data-kind=stopping]) { background: #fff3d1 } .made3d[data-kind=paused] b { color: var(--warn) } .made3d[data-kind=paused] .bar3d i { background: #b98a2c } .made3d [hidden] { display: none }
 /* Cards of different heights close up, see pack.js */
 .packed { grid-auto-rows: 4px; row-gap: 0 !important; align-items: start }
 /* The video card: picture, title and buttons on top, everything long below in the full width */

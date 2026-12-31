@@ -46,19 +46,25 @@ function ideaCard(i, ask) {
 }
 
 // How far this Reel is. Filled in place every few seconds, so an open script or a playing voice is never interrupted.
+// Their own choice (Start now, Pause) goes before what the computer reports
+const kindOf = (f, p) => (f?.paused ? (p?.kind === 'making' ? 'stopping' : 'held') : p?.kind === 'making' ? 'making' : f?.now ? 'soon' : p?.kind ?? 'none');
 function fillProgress(box, data) {
-  const p = progressOf(data.progress, box.dataset.film), whole = spell(Math.round(usual(data.progress, filmOf(data, box.dataset.film)?.stage === 'build' ? 3 : 0))), bar = box.querySelector('.bar3d'), [big, left, small] = box.querySelectorAll('b, .left3d, small'), about = p && spell(p.left);
-  box.dataset.kind = p?.kind ?? 'none'; bar.hidden = !p || p.kind === 'next'; big.hidden = bar.hidden;
+  const f = filmOf(data, box.dataset.film), p = progressOf(data.progress, box.dataset.film), kind = kindOf(f, p), mine = ['held', 'soon'].includes(kind), whole = spell(Math.round(usual(data.progress, f?.stage === 'build' ? 3 : 0))), bar = box.querySelector('.bar3d'), [big, left, small] = box.querySelectorAll('b, .left3d, small'), about = p && spell(p.left);
+  box.dataset.kind = kind; bar.hidden = !p || p.kind === 'next' || mine; big.hidden = bar.hidden;
   if (p) { bar.setAttribute('aria-valuenow', p.percent); bar.setAttribute('aria-valuetext', `${p.percent} percent, about ${about} left`); bar.firstChild.style.width = `${p.percent}%`; big.textContent = `${p.percent}%`; }
-  left.textContent = !p ? `About ${whole} of work` : p.kind === 'next' ? `Ready in about ${about}` : p.kind === 'paused' ? `Paused, about ${about} of work left` : `About ${about} left`;
-  small.textContent = !p ? 'It starts by itself when its turn comes and your computer is on.' : p.kind === 'next' ? `${p.what}. It starts when the one before is done.` : p.kind === 'paused' ? `Stopped at: ${lower(p.what)}. It goes on when your computer is on and plugged in.` : `Step ${p.step} of 6: ${lower(p.what)}${p.slow ? '. This step is taking longer than usual' : ''}.`;
+  left.textContent = kind === 'held' ? `About ${p?.kind === 'paused' ? about : whole} of work left` : !p || kind === 'soon' ? `About ${whole} of work` : p.kind === 'next' ? `Ready in about ${about}` : p.kind === 'paused' ? `Paused, about ${about} of work left` : `About ${about} left`;
+  small.textContent = kind === 'held' ? 'It waits until you tap Resume or Start now.'
+    : kind === 'stopping' ? (p.step < 4 ? 'It stops when the script and voice are ready, so no work is lost.' : p.step === 4 ? 'It stops within about a minute. What is finished is kept.' : 'It is almost finished, so it is completed. Then it waits for you under Needs you.')
+    : kind === 'soon' ? (isLive(data.progress) ? 'It is next, after the Reel that is being made now.' : 'It starts within half an hour, if your computer is on and plugged in.')
+    : !p ? 'It starts by itself when its turn comes and your computer is on.' : p.kind === 'next' ? `${p.what}. It starts when the one before is done.` : p.kind === 'paused' ? `Stopped at: ${lower(p.what)}. It goes on when your computer is on and plugged in.` : `Step ${p.step} of 6: ${lower(p.what)}${p.slow ? '. This step is taking longer than usual' : ''}.`;
 }
 const progressBox = (f, data) => { const box = h('div', { class: 'made3d', 'data-film': f.name }, h('p', {}, h('b', {}), h('span', { class: 'left3d' })), h('div', { class: 'bar3d', role: 'progressbar', 'aria-label': `How far: ${f.title}`, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', {})), h('small', {})); fillProgress(box, data); return box; };
-export const showProgress = data => { for (const box of document.querySelectorAll('.made3d')) { const was = box.dataset.kind; fillProgress(box, data); if (was !== box.dataset.kind) { const f = box.closest('.reel-card')?.querySelector('.flag'); if (f && ['making', 'paused', 'next'].includes(box.dataset.kind)) f.textContent = FLAGS[box.dataset.kind]; } } };
+export const showProgress = data => { for (const box of document.querySelectorAll('.made3d')) { const was = box.dataset.kind; fillProgress(box, data); if (was !== box.dataset.kind) { const f = box.closest('.reel-card')?.querySelector('.flag'); if (f && FLAGS[box.dataset.kind]) f.textContent = FLAGS[box.dataset.kind]; } } };
 const lower = s => s[0].toLowerCase() + s.slice(1); // keeps 3D as it is
-const FLAGS = { making: 'Being made now', paused: 'Paused', next: 'Next' };
+const FLAGS = { making: 'Being made now', paused: 'Stopped halfway', next: 'Next', held: 'Paused', stopping: 'Pausing', soon: 'Starts next' };
+const today = t => new Date(Date.parse(t) + 5.5 * 3600_000).toISOString().slice(0, 10);
 /** Being made first, then in the order in which they are made */
-const byTurn = data => (a, b) => { const p = data.progress, turn = f => (p?.name === f.name ? -1 : isLive(p) && p.queue?.includes(f.name) ? p.queue.indexOf(f.name) : 99 + (f.stage === 'build' ? 0 : 1)); return turn(a) - turn(b) || String(a.chosen ?? '').localeCompare(String(b.chosen ?? '')); };
+const byTurn = data => (a, b) => { const p = data.progress, turn = f => (p?.name === f.name && isLive(p) ? -2 : f.paused ? 999 : f.now ? -1 : p?.name === f.name ? 0 : isLive(p) && p.queue?.includes(f.name) ? p.queue.indexOf(f.name) : 99 + (f.stage === 'build' ? 0 : 1)); return turn(a) - turn(b) || String(a.chosen ?? '').localeCompare(String(b.chosen ?? '')); };
 
 function filmCard(f, r, ask, ago, data) {
   const step = f.stage, story = r?.story, open = r?.check?.open ?? [];
@@ -68,17 +74,21 @@ function filmCard(f, r, ask, ago, data) {
     if (say) ask({ do: '3d-change', name: f.name, say });
   };
   const ok = async () => { if (!open.length || await confirm('Approve it with open notes?', `The fact check left ${open.length} ${open.length === 1 ? 'note' : 'notes'}, listed on the card.`, 'Approve anyway')) ask({ do: '3d-ok', name: f.name }); };
-  const flag = { wanted: f.problem ? ['bad', 'Stopped'] : ['', 'Waiting for your computer'], listen: ['late', 'Listen and decide'], build: ['next', 'Building the 3D scenes'] }[step], far = step !== 'listen' && progressOf(data.progress, f.name); if (far) flag.splice(0, 2, far.kind === 'making' ? 'next' : '', FLAGS[far.kind]);
+  const flag = { wanted: f.problem ? ['bad', 'Stopped'] : ['', 'Waiting for your computer'], listen: ['late', 'Listen and decide'], build: ['next', 'Building the 3D scenes'] }[step], far = step !== 'listen' && progressOf(data.progress, f.name), kind = step === 'listen' ? 'none' : kindOf(f, far), chosen = f.paused || f.now; if (FLAGS[kind]) flag.splice(0, 2, ['making', 'soon'].includes(kind) ? 'next' : '', FLAGS[kind]);
+  const start = async () => {
+    const most = data.settings.machine?.per_night ?? 0, made = data.films.map(x => data.reels.find(y => y.name === x.name)).map(x => x?.video?.created ?? x?.posted?.created).filter(t => t && today(t) === today(new Date().toISOString())).length;
+    if (made < most || await confirm('Make one more today?', `Today's ${most} Reels are already made. This one is extra, and uses more of your Claude plan.`, 'Start now')) ask({ do: '3d-now', name: f.name });
+  };
   return h('article', { class: 'reel-card' }, h('h3', {}, f.title), h('p', {}, h('span', { class: `flag ${flag[0]}` }, flag[1]), f.length && step !== 'wanted' && h('span', { class: 'state' }, minutes(f.length))), look(f.world),
-    step !== 'listen' && !(step === 'wanted' && f.problem && !far) && progressBox(f, data),
-    step === 'wanted' && (!far || f.problem) && h('p', { class: 'hint' }, f.problem ? `${f.problem} ${f.nights >= 3 ? 'It was tried on three days. Try it again, or remove it.' : 'It is tried again by itself.'}` : 'Your computer makes it when it is on and plugged in: script, fact check, voice and 3D film. The finished video appears here for you to watch.'),
-    step === 'build' && (!far || f.problem) && h('p', { class: 'hint' }, f.problem ? `Last try: ${f.problem}` : 'Script and voice are ready. Your computer builds the 3D scenes when it is on and plugged in. The finished video appears here for you to watch.'),
+    step !== 'listen' && !(step === 'wanted' && f.problem && !far && !chosen) && progressBox(f, data),
+    step === 'wanted' && !chosen && (!far || f.problem) && h('p', { class: 'hint' }, f.problem ? `${f.problem} ${f.nights >= 3 ? 'It was tried on three days. Tap Start now to try it again, or remove it.' : 'It is tried again by itself.'}` : 'Your computer makes it when it is on and plugged in: script, fact check, voice and 3D film. The finished video appears here for you to watch.'),
+    step === 'build' && !chosen && (!far || f.problem) && h('p', { class: 'hint' }, f.problem ? `Last try: ${f.problem}` : 'Script and voice are ready. Your computer builds the 3D scenes when it is on and plugged in. The finished video appears here for you to watch.'),
     step !== 'wanted' && f.voice && h('audio', { controls: true, preload: 'none', src: f.voice.sound }),
     story && step !== 'wanted' && h('details', { open: step === 'listen' }, h('summary', {}, 'The script'), h('ol', { class: 'script3d' }, story.scenes.map(s => h('li', {}, h('p', {}, s.say), s.see && h('small', {}, s.see))))),
     story && step !== 'wanted' && h('details', {}, h('summary', {}, 'The caption'), h('p', { class: 'caption-text' }, story.caption)),
     open.length > 0 && step !== 'wanted' && h('details', { open: step === 'listen' }, h('summary', {}, `Notes from the fact check (${open.length})`), h('ul', { class: 'notes3d' }, open.map(o => h('li', {}, h('p', {}, o.problem), o.fix && h('small', {}, `Suggested: ${o.fix}`))))),
     h('div', { class: 'acts' }, step === 'listen' && [button('Approve', ok, { kind: 'main', icon: 'check' }), button('Ask for a change', change), menu(`More for ${f.title}`, [['Record the voice again', () => ask({ do: '3d-voice', name: f.name })]])],
-      step === 'wanted' && f.problem && button('Try again', () => ask({ do: '3d-retry', name: f.name })), removeButton(ask, f.name, f.title)));
+      step !== 'listen' && [button('Start now', start, { kind: 'main', icon: 'play', disabled: ['making', 'soon'].includes(kind) }), f.paused ? button('Resume', () => ask({ do: '3d-resume', name: f.name }), { icon: 'resume' }) : button('Pause', () => ask({ do: '3d-pause', name: f.name }), { icon: 'pause' })], removeButton(ask, f.name, f.title)));
 }
 
 // Says when the computer is at work, and when it has not worked for long: otherwise "Waiting for your computer" would look normal
@@ -126,5 +136,8 @@ export function predict3d(data, c) {
   if (c.do === '3d-auto' && data.settings.machine) data.settings.machine.auto_post = c.on;
   if (c.do === '3d-remove') { data.ideas = data.ideas.filter(i => i.id !== c.id); data.topics = data.topics.filter(t => t.id !== c.id); data.films = data.films.filter(x => x.name !== c.id); data.state.reels = (data.state.reels ?? []).filter(x => x.name !== c.id); }
   if (f && ['3d-change', '3d-voice', '3d-retry'].includes(c.do)) { f.stage = 'wanted'; delete f.problem; }
+  if (f && c.do === '3d-pause') Object.assign(f, { paused: true, now: '' });
+  if (f && c.do === '3d-resume') f.paused = false;
+  if (f && c.do === '3d-now') { Object.assign(f, { paused: false, now: new Date().toISOString() }); delete f.problem; }
   if (f && c.do === '3d-ok') f.stage = 'build';
 }
