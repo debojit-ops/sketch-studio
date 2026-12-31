@@ -1,5 +1,6 @@
 // The "3D Reels" page: choose a topic, listen to the script, then watch the finished video. The steps are carried out by reels/machine.mjs.
 import { h, button, confirm, dialog, icon, menu, pills } from './ui.js';
+import { nightNews } from './nights.js';
 
 const filmOf = (data, name) => data.films.find(f => f.name === name);
 export const is3d = (data, name) => !!filmOf(data, name);
@@ -63,6 +64,15 @@ function filmCard(f, r, ask, ago) {
       step === 'wanted' && f.problem && button('Try again', () => ask({ do: '3d-retry', name: f.name })), removeButton(ask, f.name, f.title)));
 }
 
+// Says when the computer is at work, and when a night did not happen: otherwise "Waiting for the night" would look normal
+function nightNote(data) {
+  const n = nightNews(data.nights, data.settings.machine); if (!n) return null;
+  const say = o => new Date(n.at).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', ...o }), time = say({ hour: 'numeric', minute: '2-digit', hour12: true }), day = say({ day: 'numeric', month: 'long' });
+  if (n.kind === 'working') return h('div', { class: 'banner' }, icon('site'), h('p', {}, h('strong', {}, 'Your computer is making Reels now. '), `It started at ${time}. Keep it plugged in with the lid open.`));
+  return h('div', { class: 'banner warn' }, icon('alert'), h('p', {}, h('strong', {}, n.kind === 'missed' ? `The night of ${day} was missed. ` : `The work that started on ${day} at ${time} broke off. `),
+    n.kind === 'missed' ? `Your computer did not start the work at ${time}. It was probably asleep, switched off or not plugged in. The Reels wait for the next night: keep it plugged in and signed in, with the lid open.` : 'The Reels that were not finished wait for the next night.'));
+}
+
 export function machinePage({ data, ask, ago, videoCard, render }) {
   const reel = f => data.reels.find(r => r.name === f.name), at = (...steps) => data.films.filter(f => steps.includes(stepOf(data, f))), ideas = openIdeas(data), looking = !!data.state.d3?.ideas || /ideas/.test(data.state.d3?.key ?? '') && Date.now() - Date.parse(data.state.d3.sent) < 25 * 60_000 && !(Date.parse(data.found ?? 0) > Date.parse(data.state.d3.sent));
   const mine = f => filmCard(f, reel(f), ask, ago), video = f => videoCard(reel(f));
@@ -82,6 +92,7 @@ export function machinePage({ data, ask, ago, videoCard, render }) {
   const now = tabs[tab] ? tab : tabs.you[1] ? 'you' : tabs.work[1] && !ideas.length ? 'work' : 'ideas', [, n, body, empty] = tabs[now];
   return [h('header', { class: 'head' }, h('div', {}, h('h1', {}, '3D Reels'), h('p', {}, auto ? 'Your computer makes them at night. A Reel that passes every check goes out by itself at the next free time. The others wait under Needs you.' : 'Your computer makes them at night. Watch each one and tap Approve: it goes out at the next free time.')),
       h('label', { class: 'auto3d' }, h('input', { type: 'checkbox', role: 'switch', checked: auto, onchange: e => ask({ do: '3d-auto', on: e.target.checked }) }), 'Approve by itself')),
+    nightNote(data),
     h('div', { class: 'list-page' }, pills('Which step', Object.entries(tabs).map(([k, [name, c]]) => [k, name, c]), now, k => { tab = k; render(); }, 'tabs'),
       ['ideas', 'mine'].includes(now) ? h('div', { class: 'results' }, body()) : n ? h('div', { class: 'results' }, h('div', { class: 'reel-list' }, body())) : h('div', { class: 'empty' }, h('p', {}, empty)))];
 }
