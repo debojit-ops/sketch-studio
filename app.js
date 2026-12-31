@@ -7,6 +7,7 @@ import { predict } from './predict.js';
 import { THEMES, dashboard } from './dashboard.js';
 import { short } from './charts.js';
 import { popularCard, popularList } from './popular.js';
+import { keepPacked } from './pack.js';
 import { is3d, machinePage, needsYou, showProgress } from './machine.js';
 import { websiteScreens } from './website.js';
 
@@ -100,6 +101,7 @@ async function ask(commands) {
   } catch (e) { done(); await refresh().catch(() => {}); fail(e); return false; } finally { done(); if (data && getKey() && !handsFull()) render(); else { stale = true; status(); } poke(); }
 }
 
+keepPacked(document.body);
 setInterval(() => { if (data && !document.hidden) showProgress(data); }, 10_000); // the minutes count down between two looks at GitHub
 
 // Keeps the page up to date: often while something is happening, rarely otherwise.
