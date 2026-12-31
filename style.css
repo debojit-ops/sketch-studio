@@ -324,3 +324,10 @@ dialog .quick { flex-wrap: wrap; overflow: visible; margin-inline: 0; padding-in
 .made3d[data-kind=paused] b { color: var(--warn) } .made3d[data-kind=paused] .bar3d i { background: #b98a2c } .made3d [hidden] { display: none }
 /* Cards of different heights close up, see pack.js */
 .packed { grid-auto-rows: 4px; row-gap: 0 !important; align-items: start }
+/* The video card: picture, title and buttons on top, everything long below in the full width */
+.reel-list:has(> :only-child) { grid-template-columns: minmax(0, 1fr) }
+.reel-card.film > .reel-cover { grid-row: 1 / span 2 } .reel-card.film { grid-template-rows: auto 1fr } .reel-card.film > .more-film { grid-column: 1/-1; display: grid; gap: .5rem; min-width: 0 } .more-film:empty { display: none }
+.notes { border-radius: var(--r); background: var(--warn-tint); color: var(--warn) } .notes.bad { background: var(--bad-tint); color: var(--bad) }
+.reel-card .notes summary { display: flex; align-items: center; gap: .55rem; min-height: 44px; padding: .5rem .85rem; font-weight: 500 } .notes summary::after { content: ''; flex: none; width: .5rem; height: .5rem; margin: -.2rem .15rem 0 auto; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform .2s var(--ease) } .notes[open] summary::after { transform: rotate(225deg); margin-top: .25rem } .notes summary::-webkit-details-marker { display: none } .notes summary .icon { flex: none }
+.notes ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: .8rem 1.4rem; margin: 0; padding: .2rem .95rem .95rem; list-style: none; color: var(--ink) } .notes li { min-width: 0; overflow-wrap: anywhere } .notes li small { display: block; margin-top: .15rem; color: var(--soft); font-size: .875rem } .notes .flag { background: #fff } .notes .flag.done { background: #d3f3df } .reel-card .notes + details { margin-top: 0 }
+@media (max-width: 760px) { .reel-card.film > .more-film { display: grid } .reel-card.film { grid-template-rows: none } }

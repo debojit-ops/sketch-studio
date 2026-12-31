@@ -8,6 +8,7 @@ import { THEMES, dashboard } from './dashboard.js';
 import { short } from './charts.js';
 import { popularCard, popularList } from './popular.js';
 import { keepPacked } from './pack.js';
+import { countNotes, sortNotes } from './notes.js';
 import { is3d, machinePage, needsYou, showProgress } from './machine.js';
 import { websiteScreens } from './website.js';
 
@@ -171,7 +172,7 @@ async function chooseTime(id, day) {
 }
 
 // ---- Reels at a time of their own ----
-const openProblems = r => [r.check?.open.length && `The fact check found ${many(r.check.open.length, 'problem')}, listed on the card.`, r.video?.hold && `Check the video: ${r.video.hold}.`].filter(Boolean).join(' ');
+const openProblems = r => [r.check?.open.length && `The fact check left notes: ${countNotes(sortNotes(r.check.open))}. They are listed on the card.`, r.video?.hold && `Check the video: ${r.video.hold}.`].filter(Boolean).join(' ');
 const timeReel = (r, at) => ask([['held', 'ask'].includes(stageOf(r)) && { do: 'reel-approve', name: r.name }, { do: 'reel-time', name: r.name, ...at }].filter(Boolean));
 async function chooseReelTime(r) {
   const own = timeOf(r.name), why = openProblems(r);
@@ -316,11 +317,16 @@ const goingOut = name => (data.state.reels ?? []).some(r => r.name === name && r
 const reelFile = (r, f, type) => { const url = (r.posted ?? r.video)?.files?.[f]; return url ? Promise.resolve(url) : openFile(`reels/posted/${r.name}/${f === 'video' ? 'reel.mp4' : 'cover.jpg'}`, type); };
 
 // The words, what is wrong with them, and where each claim comes from
-function scriptParts(r, open = false) {
+const promised = r => [r.story.promise && h('p', { class: 'hint' }, `What viewers get: ${r.story.promise}`), r.check?.change && h('p', { class: 'hint' }, `You asked: ${r.check.change}`)];
+// One line that says how serious it is. The notes themselves open with a tap, so a card stays short
+function factNotes(r) {
+  const n = sortNotes(r.check?.open); if (!r.check?.open.length || r.posted) return null;
+  return h('details', { class: `notes ${n.wrong.length ? 'bad' : ''}` }, h('summary', {}, icon('alert'), h('span', {}, h('strong', {}, 'Fact check: '), countNotes(n))), h('ul', {}, [...n.wrong, ...n.look, ...n.fine].map(o => h('li', {}, h('p', {}, h('span', { class: `flag ${n.wrong.includes(o) ? 'bad' : n.fine.includes(o) ? 'done' : ''}` }, o.label), ' ', o.text), o.more && h('small', {}, o.more)))));
+}
+function scriptParts(r, open = false, lead = true) {
   const c = r.check, source = k => k.url && /^https:/.test(k.url) && h('p', { class: 'hint' }, k.quote && `“${k.quote}” `, h('a', { href: k.url, target: '_blank', rel: 'noopener' }, new URL(k.url).hostname.replace('www.', '')));
-  return [r.story.promise && h('p', { class: 'hint' }, `What viewers get: ${r.story.promise}`), c?.change && h('p', { class: 'hint' }, `You asked: ${c.change}`),
-    c?.open.length > 0 && !r.posted && h('div', { class: 'banner warn' }, icon('alert'), h('div', {}, h('p', {}, h('strong', {}, `The fact check found ${many(c.open.length, 'problem')}`)), h('ul', { class: 'problems' }, c.open.map(o => h('li', {}, o.problem))))),
-    r.video?.hold && h('div', { class: 'banner warn' }, icon('alert'), h('p', {}, `Check the video: ${r.video.hold}`)),
+  return [lead && promised(r), factNotes(r),
+    r.video?.hold && !c?.approved && h('div', { class: 'banner warn' }, icon('alert'), h('p', {}, `Check the video: ${r.video.hold}`)),
     h('details', { open }, h('summary', {}, 'Script'), h('div', { class: 'script' }, r.story.scenes.map(s => h('p', {}, s.say)))),
     c?.claims.length > 0 && h('details', {}, h('summary', {}, `Sources for ${many(c.claims.length, 'claim')}`), h('ul', { class: 'claims' }, c.claims.map(k => h('li', {}, h('p', {}, h('span', { class: `flag ${VERDICTS[k.verdict]?.[0] ?? ''}` }, VERDICTS[k.verdict]?.[1] ?? k.verdict), ' ', k.claim), source(k)))))];
 }
@@ -352,7 +358,7 @@ function filmCard(r) {
     reelFile(r, 'video', 'video/mp4').then(u => { v.onloadeddata = () => wait.remove(); v.onerror = () => { wait.textContent = 'This video is no longer stored here. Open it on Instagram.'; v.remove(); }; v.src = u; }, e => { wait.textContent = e.message; v.remove(); });
     return h('div', {}, wait, v, h('p', { class: 'caption-text' }, info.caption));
   });
-  const approve = async () => { const n = r.check.open.length; if (!n || await confirm('Approve it with open problems?', `The fact check found ${many(n, 'problem')} in this Reel. If you approve it, it goes out as it is.`, 'Approve anyway')) ask({ do: 'reel-approve', name: r.name }); };
+  const approve = async () => { const n = r.check.open.length; if (!n || await confirm('Approve it with open notes?', `The fact check left notes: ${countNotes(sortNotes(r.check.open))}. If you approve it, it goes out as it is.`, 'Approve anyway')) ask({ do: 'reel-approve', name: r.name }); };
   const change = async () => {
     const box = h('textarea', { rows: 4, id: 'reel-say', maxlength: 1000 });
     const say = await dialog('What should change?', close => h('div', { class: 'field' }, h('label', { for: 'reel-say' }, 'Say it in your own words. It is rewritten, checked and drawn again.'), box, h('footer', {}, button('Cancel', () => close()), button('Change it tonight', () => close({ say: box.value.trim() })), button('Change it now', () => close({ say: box.value.trim(), now: true }), { kind: 'main' }))));
@@ -362,13 +368,13 @@ function filmCard(r) {
   const in3d = is3d(data, r.name), remove3d = async () => { if (await confirm('Remove this Reel?', `“${info.topic}” will not go out, and is taken off the list for good.`, 'Remove', 'danger')) ask({ do: '3d-remove', id: r.name }); };
   const send = async () => { if (await confirm('Post this Reel now?', `It goes live on @${data.settings.instagram.username} in a few minutes. Posting outside the usual times can move Reels out of the centre column.`, 'Post now')) ask({ do: 'reel-post', name: r.name }); };
   const sendHeld = async () => { const why = openProblems(r); if (await confirm('Post it as it is?', `${why} It goes live on @${data.settings.instagram.username} in a few minutes.`, 'Post anyway')) ask([{ do: 'reel-approve', name: r.name }, { do: 'reel-post', name: r.name }]); };
-  return h('article', { class: 'reel-card film' }, cover, h('div', {}, reelTitle(r), reelFlags(r), inspiredBy(r), r.posted && h('p', { class: 'state' }, `Posted ${ago(r.posted.posted)}`), scriptParts(r)),
+  return h('article', { class: 'reel-card film' }, cover, h('div', {}, reelTitle(r), reelFlags(r), inspiredBy(r), r.posted && h('p', { class: 'state' }, `Posted ${ago(r.posted.posted)}`), promised(r)),
     h('div', { class: 'acts' }, button('Watch', watch, { icon: 'play' }), inLibrary(r) && ['held', 'ask'].includes(stage) && !sending && button('Post now', sendHeld, { icon: 'send' }), !inLibrary(r) && ['held', 'ask'].includes(stage) && button('Approve', approve, { kind: 'main', icon: 'check' }), stage === 'ready' && !sending && button('Post now', send, { icon: 'send', ...(inLibrary(r) && !own && { kind: 'main' }) }),
       (stage === 'ready' || (inLibrary(r) && ['held', 'ask'].includes(stage))) && !sending && button(own ? 'Change the time' : 'Schedule', () => chooseReelTime(r), { icon: 'calendar' }),
       ['held', 'ask', 'ready'].includes(stage) && !sending && menu(`More for ${info.topic}`, [own && ['Take off the schedule', () => untimeReel(r)], stage === 'ready' && !inLibrary(r) && !own && !r.video.first && ['Send this one next', () => ask({ do: 'reel-first', name: r.name })], ['Ask for a change', change], !in3d && ['Skip this Reel', skip, 'danger']]),
       in3d && !r.posted && !sending && button('Remove', remove3d, { icon: 'bin' }),
       !r.posted && ['drawing', 'change'].includes(stage) && makeActs(r),
-      r.posted?.link && h('a', { class: 'btn', href: r.posted.link, target: '_blank', rel: 'noopener' }, 'Instagram', icon('out')), r.posted?.youtube?.link && h('a', { class: 'btn', href: r.posted.youtube.link, target: '_blank', rel: 'noopener' }, 'YouTube', icon('out'))));
+      r.posted?.link && h('a', { class: 'btn', href: r.posted.link, target: '_blank', rel: 'noopener' }, 'Instagram', icon('out')), r.posted?.youtube?.link && h('a', { class: 'btn', href: r.posted.youtube.link, target: '_blank', rel: 'noopener' }, 'YouTube', icon('out'))), h('div', { class: 'more-film' }, scriptParts(r, false, false)));
 }
 
 // The website is its own project, so it is read on its own and only when a page needs it
