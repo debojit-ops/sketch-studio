@@ -1,4 +1,4 @@
-import { OWNER, REPO, KeyError, openFile, loadWebsite, sendWebsite, getKey, keyLink, load, loadState, send, setKey, startWebsite, websiteRun, working, SITE_REPO } from './github.js';
+import { OWNER, REPO, KeyError, checkUsage, openFile, loadWebsite, sendWebsite, getKey, keyLink, load, loadState, send, setKey, startWebsite, websiteRun, working, SITE_REPO } from './github.js';
 import { h, button, iconButton, icon, menu, dialog, confirm, toast, slide, pills, longList } from './ui.js';
 import { editor } from './editor.js';
 import { addDays, clock, minutesTo, seriesFor, timedReels, timesFor, needsOk, weekday } from './lib/schedule.js';
@@ -11,6 +11,7 @@ import { keepPacked } from './pack.js';
 import { countNotes, sortNotes } from './notes.js';
 import { is3d, machinePage, needsYou, showProgress } from './machine.js';
 import { websiteScreens } from './website.js';
+import { usageCard } from './usage.js';
 
 const app = document.getElementById('app');
 const AREAS = { posts: ['', { today: 'Today', machine: '3D Reels', create: 'Create', calendar: 'Calendar', library: 'Library', reels: 'Old Reels' }], results: ['Results', { dashboard: 'Dashboard' }], website: ['Website', { site: 'Overview', lessons: 'Lessons', topics: 'Topics' }], setup: ['', { settings: 'Settings' }] };
@@ -392,8 +393,17 @@ async function askWebsite(command) {
 }
 const site = key => () => { if (!web) { refreshWebsite(); return h('header', { class: 'head' }, h('div', {}, h('h1', {}, VIEWS[key]), h('p', { role: 'status' }, 'Opening the website\'s project'))); } refreshWebsite(); if (web.error) return [h('header', { class: 'head' }, h('h1', {}, VIEWS[key])), h('div', { class: 'empty' }, h('p', {}, web.error), button('Try again', () => { web = null; render(); }))]; return websiteScreens({ w: web, run: web.run, site: data.settings.instagram.website, ask: askWebsite, ago, many, sending: webBusy, redraw: render })[key](); };
 
+let checking = false;
+const checkNow = async () => {
+  checking = true; render();
+  try { const u = await checkUsage(data.usage?.checked); if (u) data.usage = u; else toast('The numbers did not come back in time. Try again in a few minutes.', false); }
+  catch (e) { if (e instanceof KeyError) toast('Your Studio key cannot start this. Make a new key with Actions: write.', false, keyLink); else toast(e.message, false); }
+  finally { checking = false; render(); }
+};
+const usageBox = () => usageCard({ usage: data.usage, machine: data.settings.machine, ask, check: checkNow, checking, ago });
+
 const screens = {
-  dashboard() { refreshWebsite(); return dashboard({ stats: data.stats, website: web, seriesName: id => data.settings.series.find(s => s.id === id)?.name, ago, many, redraw: render }); },
+  dashboard() { refreshWebsite(); return [usageBox(), dashboard({ stats: data.stats, website: web, seriesName: id => data.settings.series.find(s => s.id === id)?.name, ago, many, redraw: render })].flat(); },
   site: site('site'), lessons: site('lessons'), topics: site('topics'),
   today() {
     const t = now(), days = [t.day, addDays(t.day, 1)], listed = days.map(planned),
@@ -460,7 +470,7 @@ const screens = {
     ];
   },
 
-  machine() { return machinePage({ data, ask, ago, videoCard: filmCard, render }); },
+  machine() { const [head, ...rest] = machinePage({ data, ask, ago, videoCard: filmCard, render }); return [head, usageBox(), ...rest]; },
 
   reels() {
     const byNight = (x, y) => (y.story.night ?? '').localeCompare(x.story.night ?? '') || (y.story.score ?? 0) - (x.story.score ?? 0), on = (...stages) => (data.reels ?? []).filter(r => (r.posted || !inLibrary(r)) && !is3d(data, r.name) && stages.includes(stageOf(r))).sort(byNight), left = firstOks() - oks();

@@ -76,6 +76,7 @@ export async function load(step = () => {}) {
     settings: object(expression: "main:settings.json") { ${BLOB} }
     plan: object(expression: "main:topic-plan.json") { ${BLOB} }
     stats: object(expression: "main:stats.json") { ${BLOB} }
+    usage: object(expression: "main:usage.json") { ${BLOB} }
     films: object(expression: "main:reels/3d/films") { ... on Tree { entries { name object { ${BLOB} } } } }
     ideas: object(expression: "main:reels/3d/ideas.json") { ${BLOB} }
     topics: object(expression: "main:reels/3d/topics") { ... on Tree { entries { name object { ${BLOB} } } } }
@@ -100,7 +101,7 @@ export async function load(step = () => {}) {
     queue: posts(r.queue), skipped: posts(r.skipped), postedCount: names.length,
     posted: recent.map((id, i) => ({ id, ...json(done[`p${i}`], {}) })).filter(p => p.post).sort((a, b) => (b.posted ?? '').localeCompare(a.posted ?? '')),
     stamp: stampOf(r), finished: names2(r.jobs), state: { paused: false, seen: 0, days: {}, now: [], pinned: [], orders: [], reels: [], making: [], activity: [], ...json(r.schedule, {}) }, reels: reelsOf(r), films: (r.films?.entries ?? []).map(e => json(e.object)).filter(f => f && f.stage !== 'dropped' && !gone.has(f.name)).map(f => ({ ...f, ...turnOf(json(r.turns3d), f) })), topics: (r.topics?.entries ?? []).map(e => json(e.object)).filter(t => t && !gone.has(t.id)), ideas: (json(r.ideas)?.ideas ?? []).filter(i => !gone.has(i.id)), found: json(r.ideas)?.found, nights: (r.nights?.entries ?? []).map(e => json(e.object)).filter(n => n?.started), progress: json(r.progress),
-    settings: json(r.settings), plan: json(r.plan), stats: json(r.stats), popular: (json(r.popular)?.notes ?? []).map(n => ({ ...n, picked: names2(r.picked).includes(n.id) })),
+    settings: json(r.settings), plan: json(r.plan), stats: json(r.stats), usage: json(r.usage), popular: (json(r.popular)?.notes ?? []).map(n => ({ ...n, picked: names2(r.picked).includes(n.id) })),
   };
 }
 
@@ -108,6 +109,17 @@ export async function load(step = () => {}) {
 export async function loadState() {
   const r = await query('Tick', `query Tick { ${REPO_ARGS} { schedule: object(expression: "main:schedule.json") { ${BLOB} } jobs: object(expression: "main:jobs") { ... on Tree { entries { name } } } d3: object(expression: "main:reels/3d") { oid } progress: object(expression: "progress:progress.json") { ${BLOB} } } }`);
   return { state: json(r.schedule, {}), stamp: stampOf(r), progress: json(r.progress) };
+}
+
+// "Check now": one tiny Claude request on GitHub, then the new usage.json. Resolves to the numbers, or null after 4 minutes.
+export async function checkUsage(before) {
+  await call(`${at}/actions/workflows/usage.yml/dispatches`, { method: 'POST', body: { ref: 'main' } });
+  for (const until = Date.now() + 4 * 60_000; Date.now() < until;) {
+    await new Promise(r => setTimeout(r, 8000));
+    const r = await query('Usage', `query Usage { ${REPO_ARGS} { usage: object(expression: "main:usage.json") { ${BLOB} } } }`).catch(() => null), u = r && json(r.usage);
+    if (u && u.checked !== before) return u;
+  }
+  return null;
 }
 
 let inbox;

@@ -9,6 +9,7 @@ export function predict(data, c, today) {
     s.pinned = s.pinned.filter(p => p.id !== c.id); s.now = s.now.filter(x => x !== c.id);
   };
   const move = (from, to) => { const p = data[from].find(x => x.id === c.id); if (p) { data[from] = data[from].filter(x => x !== p); data[to] = [...data[to], p]; } };
+  if (c.do === 'brake' && data.settings.machine) return Object.assign(data.settings.machine, { on: c.on, brake: { five_hour: c.five_hour, seven_day: c.seven_day } });
   if (c.do.startsWith('3d-')) return predict3d(data, c);
   switch (c.do) {
     case 'pause': s.paused = true; break;
